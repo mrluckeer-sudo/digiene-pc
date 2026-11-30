@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конструктор уровня</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;650;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #1b2a4a; --line: #d9d3c7; --paper: #f4f1ea; --fraud: #9a3e32; --work: #1b6f78; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; display: grid; grid-template-rows: auto 1fr; background: var(--paper); color: var(--ink); font-family: Manrope, sans-serif; }
+  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); background: rgba(244,241,234,.96); }
+  h1 { margin: 0 12px 0 0; font-size: 20px; letter-spacing: -.03em; }
+  button, input, select, textarea { font: inherit; }
+  header button, .side button { border: 0; background: var(--ink); color: white; border-radius: 999px; padding: 8px 12px; cursor: pointer; }
+  header button.ghost, .side button.ghost { background: #efeae1; color: var(--ink); }
+  .workspace { min-height: 0; display: grid; grid-template-columns: 1fr 320px; }
+  .board-wrap { min-width: 0; overflow: auto; }
+  #board { position: relative; min-width: 1280px; height: 780px; }
+  .lane { position: absolute; left: 0; right: 0; height: 260px; border-bottom: 1px solid var(--line); }
+  .lane b { position: absolute; left: 12px; top: 12px; display: inline-block; padding: 6px 10px; border-radius: 999px; background: white; border: 1px solid var(--line); font-size: 13px; }
+  .lane.fraud { background: #fbf6f4; }
+  .lane.fraud b { color: var(--fraud); }
+  .lane.work { top: 260px; background: #f3f8f8; }
+  .lane.work b { color: var(--work); }
+  .lane.noise { top: 520px; background: #f7f4ee; }
+  svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; }
+  svg.wires path { fill: none; stroke: var(--ink); stroke-width: 1.6; }
+  svg.wires path.hit { stroke: transparent; stroke-width: 14; }
+  svg.wires path.pick { stroke: var(--work); stroke-width: 2.4; }
+  .delay { position: absolute; transform: translate(-50%, -50%); background: white; border: 1px solid var(--ink); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .delay.pick { background: #e2b431; }
+  .node { position: absolute; width: 210px; min-height: 86px; padding: 10px 12px; background: white; border: 1.5px solid var(--ink); border-radius: 14px; cursor: grab; user-select: none; }
+  .node.rim { outline: 3px solid var(--ink); outline-offset: 0; cursor: crosshair; }
+  .node.pick { box-shadow: 0 0 0 3px #e2b431; }
+  .node.fraud { background: #f8ebe7; border-color: var(--fraud); }
+  .node.work { background: #e7f4f6; border-color: var(--work); }
+  .node.noise { background: #f7f4ee; border-style: dashed; }
+  .node.action { background: white; }
+  .node strong { display: block; font-size: 14px; }
+  .node small { display: block; margin-top: 4px; color: #4d5b73; font-size: 12px; }
+  .node.gate { width: 92px; height: 92px; min-height: 0; padding: 0; display: grid; place-items: center; background: transparent; border: 0; }
+  .node.gate i { width: 64px; height: 64px; display: grid; place-items: center; background: white; border: 1.5px solid var(--ink); transform: rotate(45deg); border-radius: 8px; }
+  .node.gate i b { transform: rotate(-45deg); font-size: 15px; }
+  .node.gate.rim i { border-width: 3px; }
+  .side { border-left: 1px solid var(--line); background: white; overflow: auto; padding: 16px; }
+  .side h2 { margin: 0 0 8px; font-size: 18px; }
+  .side p { margin: 0 0 12px; color: #4d5b73; font-size: 14px; }
+  label { display: grid; gap: 6px; margin: 0 0 12px; font-size: 13px; font-weight: 700; }
+  label[hidden] { display: none; }
+  input, select, textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: white; font-weight: 500; }
+  textarea { min-height: 88px; resize: vertical; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+  .check input { width: auto; }
+  .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .files span { display: inline-flex; gap: 6px; align-items: center; background: var(--paper); border-radius: 999px; padding: 4px 8px; font-size: 12px; }
+  .row { display: flex; gap: 8px; }
+  .people { display: grid; gap: 6px; margin-top: 8px; }
+  .people button { text-align: left; background: var(--paper); color: var(--ink); border-radius: 10px; }
+  .vpn { display: flex; gap: 8px; }
+  .vpn button.on { background: var(--work); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Конструктор уровня</h1>
+  <button type="button" id="addAction">Действие</button>
+  <button type="button" id="addEvent">Событие</button>
+  <button type="button" class="ghost" id="addAnd">И</button>
+  <button type="button" class="ghost" id="addOr">Или</button>
+  <button type="button" class="ghost" id="addPerson">Адрес в справочник</button>
+</header>
+<div class="workspace">
+  <div class="board-wrap">
+    <div id="board">
+      <div class="lane fraud"><b>Мошеннический трек</b></div>
+      <div class="lane work"><b>Рабочий трек</b></div>
+      <div class="lane noise"><b>Шум</b></div>
+      <svg class="wires" id="wires"></svg>
+      <div id="chips"></div>
+      <div id="nodes"></div>
+    </div>
+  </div>
+  <aside class="side" id="side"></aside>
+</div>
+<script>
+const KEY = "nord-construct-v1";
+const LANES = [["fraud", 0], ["work", 260], ["noise", 520]];
+const board = document.getElementById("board");
+const nodesEl = document.getElementById("nodes");
+const wires = document.getElementById("wires");
+const chips = document.getElementById("chips");
+const side = document.getElementById("side");
+
+const seedPeople = [
+  ["p-irina", "Ирина Лебедева", "i.lebedeva@nord.example", true, "Руководство"],
+  ["p-sergey", "Сергей Плотников", "s.plotnikov@nord.example", true, "IT"],
+  ["p-marina", "Марина Котова", "m.kotova@nord.example", true, "Финансы"],
+  ["p-kirill", "Кирилл Антонов", "k.antonov@nord.example", true, "Информационная безопасность"],
+  ["p-support", "Поддержка IT", "it-support@nord.example", true, "IT"],
+  ["p-olga", "Ольга Репина", "o.repina@nord.example", true, "Кадры"],
+  ["p-oleg", "Олег Березин", "o.berezin@nord-portal.example", false, ""],
+  ["p-ilya", "Илья Фомин", "i.fomin@nord-portal.example", false, ""]
+].map(([id, name, email, employee, dept]) => ({ id, name, email, employee, dept }));
+
+let state = load();
+let selected = null;
+let drag = null;
+
+function load() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || "");
+    if (saved && Array.isArray(saved.people) && Array.isArray(saved.nodes)) return saved;
+  } catch (err) { /* пустое поле */ }
+  return { next: 1, people: seedPeople, nodes: [], edges: [], person: null };
+}
+
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(state));
+}
+
+function uid(prefix) {
+  const id = `${prefix}${state.next}`;
+  state.next += 1;
+  return id;
+}
+
+function person(id) {
+  return state.people.find((item) => item.id === id) || null;
+}
+
+function personName(id) {
+  const found = person(id);
+  return found ? found.name : "не выбран";
+}
+
+function laneOf(y, h) {
+  const mid = y + h / 2;
+  if (mid < 260) return "fraud";
+  if (mid < 520) return "work";
+  return "noise";
+}
+
+function clampNode(node) {
+  node.w = node.kind === "gate" ? 92 : 210;
+  node.h = node.kind === "gate" ? 92 : 96;
+  node.x = Math.max(168, node.x);
+  node.y = Math.max(8, Math.min(780 - node.h - 8, node.y));
+  node.lane = laneOf(node.y, node.h);
+  const top = node.lane === "fraud" ? 8 : node.lane === "work" ? 268 : 528;
+  const bottom = top + 260 - node.h - 16;
+  node.y = Math.max(top, Math.min(bottom, node.y));
+}
+
+function addNode(kind, extra) {
+  const node = Object.assign({
+    id: uid(kind === "gate" ? "g" : kind[0]),
+    kind,
+    lane: "work",
+    x: 220 + (state.nodes.length % 4) * 240,
+    y: 292 + Math.floor(state.nodes.length / 4) * 110,
+    type: kind === "action" ? "vpn" : kind === "event" ? "mail" : extra,
+    vpnOn: true,
+    to: "",
+    cc: "",
+    from: "",
+    summary: "",
+    text: "",
+    files: []
+  }, extra || {});
+  clampNode(node);
+  state.nodes.push(node);
+  selected = { kind: "node", id: node.id };
+  save();
+  paint();
+}
+
+function nodeById(id) {
+  return state.nodes.find((item) => item.id === id);
+}
+
+function titleOf(node) {
+  if (node.kind === "gate") return node.type === "and" ? "И" : "Или";
+  if (node.kind === "action" && node.type === "vpn") return node.vpnOn ? "VPN включён" : "VPN выключен";
+  if (node.kind === "action" && node.type === "mail") return "Письмо";
+  if (node.kind === "action" && node.type === "message") return "Сообщение";
+  if (node.kind === "event" && node.type === "mail") return "Письмо";
+  return "Сообщение";
+}
+
+function detailOf(node) {
+  if (node.kind === "gate") return node.type === "and" ? "Все входы" : "Любой вход";
+  if (node.kind === "action" && node.type === "vpn") return "Флаг сети";
+  if (node.kind === "action") return `${personName(node.to)}${node.summary ? " · " + node.summary : ""}`;
+  return `${personName(node.from)}${node.text ? " · " + node.text.slice(0, 42) : ""}`;
+}
+
+function paint() {
+  nodesEl.replaceChildren();
+  state.nodes.forEach((node) => {
+    clampNode(node);
+    const card = document.createElement("article");
+    card.className = `node ${node.kind === "action" ? "action" : node.lane}${node.kind === "gate" ? " gate" : ""}${selected && selected.kind === "node" && selected.id === node.id ? " pick" : ""}`;
+    card.style.left = `${node.x}px`;
+    card.style.top = `${node.y}px`;
+    card.dataset.id = node.id;
+    if (node.kind === "gate") {
+      const diamond = document.createElement("i");
+      diamond.appendChild(Object.assign(document.createElement("b"), { textContent: titleOf(node) }));
+      card.appendChild(diamond);
+    } else {
+      card.append(Object.assign(document.createElement("strong"), { textContent: titleOf(node) }), Object.assign(document.createElement("small"), { textContent: detailOf(node) }));
+    }
+    card.addEventListener("pointermove", (event) => card.classList.toggle("rim", nearEdge(event, card)));
+    card.addEventListener("pointerleave", () => card.classList.remove("rim"));
+    card.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.stopPropagation();
+      selected = { kind: "node", id: node.id };
+      nodesEl.querySelectorAll(".node").forEach((item) => item.classList.toggle("pick", item.dataset.id === node.id));
+      paintSide();
+      if (nearEdge(event, card)) startLink(event, node.id);
+      else startMove(event, node);
+    });
+    nodesEl.appendChild(card);
+  });
+  paintWires();
+  paintSide();
+  const maxX = state.nodes.reduce((max, node) => Math.max(max, node.x + node.w + 80), 1280);
+  board.style.minWidth = `${maxX}px`;
+}
+
+function nearEdge(event, card) {
+  const rect = card.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  return x < 12 || y < 12 || rect.width - x < 12 || rect.height - y < 12;
+}
+
+function point(event) {
+  const rect = board.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+}
+
+function startMove(event, node) {
+  const origin = point(event);
+  const home = { x: node.x, y: node.y };
+  const card = nodesEl.querySelector(`[data-id="${node.id}"]`);
+  card.setPointerCapture(event.pointerId);
+  function move(ev) {
+    const now = point(ev);
+    node.x = home.x + now.x - origin.x;
+    node.y = home.y + now.y - origin.y;
+    card.style.left = `${node.x}px`;
+    card.style.top = `${node.y}px`;
+    paintWires();
+  }
+  function up() {
+    card.removeEventListener("pointermove", move);
+    card.removeEventListener("pointerup", up);
+    clampNode(node);
+    save();
+    paint();
+  }
+  card.addEventListener("pointermove", move);
+  card.addEventListener("pointerup", up);
+}
+
+function startLink(event, fromId) {
+  drag = { fromId, x: 0, y: 0 };
+  const move = (ev) => {
+    const now = point(ev);
+    drag.x = now.x;
+    drag.y = now.y;
+    paintWires();
+  };
+  const up = (ev) => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    const card = hit && hit.closest(".node");
+    const toId = card && card.dataset.id;
+    if (toId && toId !== fromId && !state.edges.some((edge) => edge.from === fromId && edge.to === toId)) {
+      state.edges.push({ id: uid("e"), from: fromId, to: toId, delay: 0 });
+      save();
+    }
+    drag = null;
+    paint();
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+  move(event);
+}
+
+function route(from, to) {
+  const fc = { x: from.x + from.w / 2, y: from.y + from.h / 2 };
+  const tc = { x: to.x + (to.w || 0) / 2, y: to.y + (to.h || 0) / 2 };
+  const dx = tc.x - fc.x;
+  const dy = tc.y - fc.y;
+  let points;
+  if (Math.abs(dx) >= Math.abs(dy)) {
+    const start = { x: dx >= 0 ? from.x + from.w : from.x, y: fc.y };
+    const end = { x: dx >= 0 ? to.x : to.x + (to.w || 0), y: tc.y };
+    const mid = (start.x + end.x) / 2;
+    points = [start, { x: mid, y: start.y }, { x: mid, y: end.y }, end];
+  } else {
+    const start = { x: fc.x, y: dy >= 0 ? from.y + from.h : from.y };
+    const end = { x: tc.x, y: dy >= 0 ? to.y : to.y + (to.h || 0) };
+    const mid = (start.y + end.y) / 2;
+    points = [start, { x: start.x, y: mid }, { x: end.x, y: mid }, end];
+  }
+  return points.filter((point, index) => index === 0 || point.x !== points[index - 1].x || point.y !== points[index - 1].y);
+}
+
+function lineOf(points) {
+  return points.map((point, index) => `${index ? "L" : "M"} ${point.x} ${point.y}`).join(" ");
+}
+
+function delayText(seconds) {
+  const value = Math.max(0, Math.round(Number(seconds) || 0));
+  if (!value) return "сразу";
+  if (value % 60 === 0) return `${value / 60} мин`;
+  return `${value} с`;
+}
+
+function paintWires() {
+  const width = board.scrollWidth;
+  wires.setAttribute("viewBox", `0 0 ${width} 780`);
+  wires.setAttribute("width", String(width));
+  wires.setAttribute("height", "780");
+  wires.replaceChildren();
+  chips.replaceChildren();
+  const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+  defs.innerHTML = `<marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1b2a4a"></path></marker>`;
+  wires.appendChild(defs);
+  state.edges.forEach((edge) => {
+    const from = nodeById(edge.from);
+    const to = nodeById(edge.to);
+    if (!from || !to) return;
+    const points = route(from, to);
+    const drawn = lineOf(points);
+    const picked = selected && selected.kind === "edge" && selected.id === edge.id;
+    const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    hit.setAttribute("d", drawn);
+    hit.classList.add("hit");
+    hit.addEventListener("pointerdown", (event) => {
+      event.stopPropagation();
+      selected = { kind: "edge", id: edge.id };
+      paint();
+    });
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", drawn);
+    path.setAttribute("marker-end", "url(#arrow)");
+    path.style.pointerEvents = "none";
+    if (picked) path.classList.add("pick");
+    wires.append(hit, path);
+    const spot = points.slice(1).reduce((best, point, index) => {
+      const prev = points[index];
+      const length = Math.abs(point.x - prev.x) + Math.abs(point.y - prev.y);
+      return length > best.length ? { length, x: (point.x + prev.x) / 2, y: (point.y + prev.y) / 2 } : best;
+    }, { length: 0, x: points[0].x, y: points[0].y });
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = `delay${picked ? " pick" : ""}`;
+    chip.textContent = delayText(edge.delay);
+    chip.style.left = `${spot.x}px`;
+    chip.style.top = `${spot.y}px`;
+    chip.addEventListener("pointerdown", (event) => {
+      event.stopPropagation();
+      selected = { kind: "edge", id: edge.id };
+      paint();
+    });
+    chips.appendChild(chip);
+  });
+  if (!drag) return;
+  const from = nodeById(drag.fromId);
+  if (!from) return;
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", lineOf(route(from, { x: drag.x, y: drag.y, w: 0, h: 0 })));
+  path.setAttribute("stroke-dasharray", "5 4");
+  path.style.pointerEvents = "none";
+  wires.appendChild(path);
+}
+
+function field(title, control) {
+  const label = document.createElement("label");
+  label.append(document.createTextNode(title), control);
+  return label;
+}
+
+function selectPeople(value, allowEmpty) {
+  const select = document.createElement("select");
+  if (!allowEmpty) select.appendChild(new Option("Выберите", ""));
+  if (allowEmpty) select.appendChild(new Option("Не указывать", ""));
+  state.people.forEach((item) => select.appendChild(new Option(`${item.name} · ${item.email}`, item.id)));
+  select.value = value || "";
+  return select;
+}
+
+function paintSide() {
+  side.replaceChildren();
+  if (!selected) {
+    side.append(Object.assign(document.createElement("h2"), { textContent: "Пока ничего не выбрано" }), Object.assign(document.createElement("p"), { textContent: "Карточку двигают за середину. Стрелку тянут с контура. На стрелке задаётся, через сколько секунд сработает следующий шаг." }));
+    return;
+  }
+  if (selected.kind === "edge") {
+    const edge = state.edges.find((item) => item.id === selected.id);
+    side.append(Object.assign(document.createElement("h2"), { textContent: "Связь" }));
+    if (!edge) return;
+    side.append(Object.assign(document.createElement("p"), { textContent: `${titleOf(nodeById(edge.from))} → ${titleOf(nodeById(edge.to))}` }));
+    const delay = Object.assign(document.createElement("input"), { type: "number", min: "0", step: "1", value: String(edge.delay || 0) });
+    delay.addEventListener("input", () => {
+      edge.delay = Math.max(0, Math.round(Number(delay.value) || 0));
+      save();
+      paintWires();
+    });
+    side.appendChild(field("Через, секунд", delay));
+    side.append(Object.assign(document.createElement("p"), { textContent: "0 — следующий шаг сразу. Иначе событие ждёт это игровое время после предыдущего." }));
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить связь" });
+    remove.addEventListener("click", () => removeEdge(edge.id));
+    side.appendChild(remove);
+    return;
+  }
+  if (selected.kind === "person") return paintPerson(selected.id);
+  const node = nodeById(selected.id);
+  if (!node) return;
+  side.append(Object.assign(document.createElement("h2"), { textContent: node.kind === "action" ? "Действие" : node.kind === "event" ? "Событие" : node.type === "and" ? "Логическое И" : "Логическое Или" }));
+  if (node.kind === "gate") {
+    side.append(Object.assign(document.createElement("p"), { textContent: node.type === "and" ? "Дальше только если сработали все входящие связи." : "Дальше достаточно любой входящей связи." }));
+  }
+  if (node.kind === "action") paintAction(node);
+  if (node.kind === "event") paintEvent(node);
+  const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить" });
+  remove.addEventListener("click", () => removeNode(node.id));
+  side.appendChild(remove);
+}
+
+function paintAction(node) {
+  const type = document.createElement("select");
+  [["vpn", "VPN"], ["mail", "Почта"], ["message", "Сообщение"]].forEach(([id, title]) => type.appendChild(new Option(title, id)));
+  type.value = node.type;
+  type.addEventListener("change", () => { node.type = type.value; save(); paint(); });
+  side.appendChild(field("Тип", type));
+  if (node.type === "vpn") {
+    const row = document.createElement("div");
+    row.className = "vpn";
+    ["true", "false"].forEach((value) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: value === "true" ? "Включён" : "Выключен" });
+      button.className = String(node.vpnOn) === value ? "on" : "ghost";
+      button.addEventListener("click", () => { node.vpnOn = value === "true"; save(); paint(); });
+      row.appendChild(button);
+    });
+    side.appendChild(field("Флаг", row));
+    return;
+  }
+  const to = selectPeople(node.to, false);
+  to.addEventListener("change", () => { node.to = to.value; save(); paint(); });
+  side.appendChild(field("Кому", to));
+  if (node.type === "mail") {
+    const cc = selectPeople(node.cc, true);
+    cc.addEventListener("change", () => { node.cc = cc.value; save(); });
+    side.appendChild(field("Копия", cc));
+  }
+  const summary = Object.assign(document.createElement("textarea"), { value: node.summary || "" });
+  summary.addEventListener("input", () => { node.summary = summary.value; save(); paintCardsOnly(); });
+  side.appendChild(field("Краткое содержание", summary));
+}
+
+function paintEvent(node) {
+  const type = document.createElement("select");
+  [["mail", "Почта"], ["message", "Сообщение"]].forEach(([id, title]) => type.appendChild(new Option(title, id)));
+  type.value = node.type === "message" ? "message" : "mail";
+  type.addEventListener("change", () => { node.type = type.value; save(); paint(); });
+  side.appendChild(field("Тип", type));
+  const from = selectPeople(node.from, false);
+  from.addEventListener("change", () => { node.from = from.value; save(); paint(); });
+  side.appendChild(field("Отправитель", from));
+  const cc = selectPeople(node.cc, true);
+  cc.addEventListener("change", () => { node.cc = cc.value; save(); });
+  side.appendChild(field("Копия", cc));
+  const text = Object.assign(document.createElement("textarea"), { value: node.text || "" });
+  text.addEventListener("input", () => { node.text = text.value; save(); paintCardsOnly(); });
+  side.appendChild(field("Текст", text));
+  const files = document.createElement("div");
+  files.className = "files";
+  (node.files || []).forEach((name, index) => {
+    const chip = document.createElement("span");
+    const drop = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "×" });
+    drop.addEventListener("click", () => { node.files.splice(index, 1); save(); paintSide(); });
+    chip.append(document.createTextNode(name), drop);
+    files.appendChild(chip);
+  });
+  side.appendChild(files);
+  const row = document.createElement("div");
+  row.className = "row";
+  const name = Object.assign(document.createElement("input"), { placeholder: "Имя вложения" });
+  const add = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Добавить" });
+  add.addEventListener("click", () => {
+    const value = name.value.trim();
+    if (!value) return;
+    node.files = node.files || [];
+    node.files.push(value);
+    save();
+    paintSide();
+  });
+  row.append(name, add);
+  side.appendChild(field("Вложения", row));
+}
+
+function paintCardsOnly() {
+  state.nodes.forEach((node) => {
+    const card = nodesEl.querySelector(`[data-id="${node.id}"]`);
+    if (!card || node.kind === "gate") return;
+    card.querySelector("strong").textContent = titleOf(node);
+    card.querySelector("small").textContent = detailOf(node);
+  });
+}
+
+function paintPerson(id) {
+  const item = id ? person(id) : { id: "", name: "", email: "", employee: true, dept: "" };
+  side.append(Object.assign(document.createElement("h2"), { textContent: id ? "Адрес" : "Новый адрес" }));
+  const name = Object.assign(document.createElement("input"), { value: item.name });
+  const email = Object.assign(document.createElement("input"), { value: item.email });
+  const employee = Object.assign(document.createElement("input"), { type: "checkbox" });
+  employee.checked = item.employee !== false;
+  const dept = Object.assign(document.createElement("input"), { value: item.dept || "" });
+  const deptLabel = field("Отдел", dept);
+  const syncDept = () => { deptLabel.hidden = !employee.checked; };
+  employee.addEventListener("change", syncDept);
+  syncDept();
+  side.append(field("ФИ", name), field("Почта", email), Object.assign(document.createElement("label"), { className: "check" }));
+  side.lastChild.append(employee, document.createTextNode("Сотрудник компании"));
+  side.appendChild(deptLabel);
+  const savePerson = Object.assign(document.createElement("button"), { type: "button", textContent: "Сохранить адрес" });
+  savePerson.addEventListener("click", () => {
+    if (!name.value.trim() || !email.value.trim()) return;
+    if (employee.checked && !dept.value.trim()) return;
+    const record = { id: item.id || uid("p"), name: name.value.trim(), email: email.value.trim(), employee: employee.checked, dept: employee.checked ? dept.value.trim() : "" };
+    if (item.id) Object.assign(person(item.id), record);
+    else state.people.push(record);
+    selected = null;
+    save();
+    paint();
+  });
+  side.appendChild(savePerson);
+  const list = document.createElement("div");
+  list.className = "people";
+  state.people.forEach((human) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: `${human.name} · ${human.employee ? human.dept : "не сотрудник"}` });
+    button.addEventListener("click", () => { selected = { kind: "person", id: human.id }; paintSide(); });
+    list.appendChild(button);
+  });
+  side.appendChild(list);
+}
+
+function removeNode(id) {
+  state.nodes = state.nodes.filter((node) => node.id !== id);
+  state.edges = state.edges.filter((edge) => edge.from !== id && edge.to !== id);
+  selected = null;
+  save();
+  paint();
+}
+
+function removeEdge(id) {
+  state.edges = state.edges.filter((edge) => edge.id !== id);
+  selected = null;
+  save();
+  paint();
+}
+
+document.getElementById("addAction").addEventListener("click", () => addNode("action", { type: "vpn" }));
+document.getElementById("addEvent").addEventListener("click", () => addNode("event", { type: "mail" }));
+document.getElementById("addAnd").addEventListener("click", () => addNode("gate", { type: "and" }));
+document.getElementById("addOr").addEventListener("click", () => addNode("gate", { type: "or" }));
+document.getElementById("addPerson").addEventListener("click", () => { selected = { kind: "person", id: "" }; paintSide(); });
+board.addEventListener("pointerdown", () => { selected = null; paint(); });
+paint();
+</script>
+</body>
+</html>

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Первое утро — схема и прогон</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;650;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #1b2a4a; --line: #d9d3c7; --paper: #f4f1ea; --fraud: #9a3e32; --work: #1b6f78; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: Manrope, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: rgba(244,241,234,.95); border-bottom: 1px solid var(--line); padding: 16px 24px 12px; }
+  h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: -.03em; }
+  header p, .lead { margin: 0; color: #4d5b73; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .legend span, .tag { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: white; border-radius: 999px; padding: 3px 9px; font-size: 12px; font-weight: 700; }
+  main { padding: 18px 24px 48px; display: grid; gap: 18px; }
+  .board, .panel { background: white; border: 1px solid var(--line); border-radius: 18px; }
+  .board { overflow: auto; }
+  .board h2, .panel h2 { margin: 0; padding: 14px 16px 0; font-size: 18px; }
+  .lead { padding: 4px 16px 12px; font-size: 14px; }
+  .canvas { position: relative; }
+  .lane { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+  .lane b { position: sticky; left: 0; display: block; width: 168px; height: 100%; padding: 12px 14px; background: #faf8f4; border-right: 1px solid var(--line); }
+  .lane.fraud b { color: var(--fraud); }
+  .lane.noise b { color: #6b6256; }
+  svg.flows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .node { position: absolute; width: 190px; min-height: 78px; padding: 8px 10px; background: white; border: 1.5px solid var(--ink); border-radius: 12px; font-size: 13px; line-height: 1.3; }
+  .node strong { display: block; }
+  .node small, .node em { display: block; margin-top: 3px; color: #4d5b73; font-size: 11px; font-style: normal; }
+  .node.work { background: #e7f4f6; border-color: var(--work); }
+  .node.fraud { background: #f8ebe7; border-color: var(--fraud); }
+  .node.noise { background: #f7f4ee; border-style: dashed; }
+  .node.action { background: white; }
+  .node.on { outline: 3px solid #e2b431; }
+  .or { width: 72px; min-height: 72px; background: transparent; border: 0; }
+  .or i { position: absolute; inset: 10px; border: 1.5px solid var(--ink); border-radius: 4px; background: white; transform: rotate(45deg); }
+  .or i::after { content: ""; position: absolute; inset: 8px; border: 1.5px solid var(--ink); border-radius: 50%; }
+  .or span { position: absolute; left: 50%; top: calc(100% - 2px); transform: translateX(-50%); width: 120px; text-align: center; font-size: 11px; font-weight: 800; }
+  .tag { margin-bottom: 4px; padding: 1px 7px; font-size: 10px; }
+  .cols { display: grid; grid-template-columns: 1.1fr .9fr; gap: 18px; }
+  .panel { padding-bottom: 14px; }
+  .panel .body { padding: 0 16px; display: grid; gap: 10px; }
+  button, select, input { font: inherit; }
+  button { border: 0; background: var(--ink); color: white; border-radius: 999px; padding: 7px 12px; cursor: pointer; }
+  button.ghost { background: #efeae1; color: var(--ink); }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .log { max-height: 280px; overflow: auto; display: grid; gap: 4px; }
+  .log div { display: grid; grid-template-columns: 52px 92px 1fr; gap: 8px; font-size: 13px; }
+  .log b { font-weight: 700; }
+  .ok { color: var(--work); }
+  .bad { color: var(--fraud); }
+  form { display: flex; gap: 8px; flex-wrap: wrap; }
+  input, select { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: white; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Первое утро</h1>
+  <p>Одна модель на два вида: схема и прогон. Действие — то, что игрок делает руками. Событие — то, что из этого записано в журнал. Таймер стоит на переходе. Живой уровень на /stage-1/ пока идёт из кода, не из этого файла.</p>
+  <div class="legend">
+    <span>белая карточка — действие игрока</span>
+    <span>бирюзовая — рабочее событие</span>
+    <span>красная — мошенническое событие</span>
+    <span>пунктир — шум, уровень сам не закрывает</span>
+    <span>ромб с кругом — достаточно любого из входов</span>
+    <span>подпись на стрелке — задержка события</span>
+  </div>
+</header>
+<main>
+  <section class="board">
+    <h2>Схема</h2>
+    <p class="lead">Три трека одного сценария. Идентификатор на карточке — тот, на который ссылаются условия.</p>
+    <div id="canvas"></div>
+  </section>
+  <div class="cols">
+    <section class="panel">
+      <h2>Прогон</h2>
+      <p class="lead">Журнал пишется из тех же условий, что и стрелки. Свободный текст сначала сверяется с подписями действий.</p>
+      <div class="body">
+        <div id="clock"></div>
+        <div class="actions" id="moves"></div>
+        <form id="free">
+          <select id="who"></select>
+          <input id="text" placeholder="Текст сообщения" size="28">
+          <button type="submit">Отправить</button>
+        </form>
+        <div class="log" id="log"></div>
+        <div id="scores"></div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Проверка</h2>
+      <p class="lead">Ходит по тем же ссылкам, что нарисованы. Отдельного списка путей нет.</p>
+      <div class="body" id="check"></div>
+    </section>
+  </div>
+</main>
+<script src="morning.js"></script>
+<script>
+const { graph, validate, create, perform, jump, classify, delayText } = Morning;
+const scenario = MORNING;
+const state = create();
+const CARD_W = 190;
+const ROW = 96;
+const COL = 236;
+const LABEL = 168;
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+function nodes() {
+  const { gates } = graph();
+  return [...scenario.actions, ...gates, ...scenario.events];
+}
+
+function paint() {
+  const items = nodes();
+  const laneOf = Object.fromEntries(scenario.lanes.map((lane, index) => [lane.id, index]));
+  const stacks = {};
+  items.forEach((item) => {
+    const key = `${item.lane}:${item.phase}`;
+    (stacks[key] || (stacks[key] = [])).push(item);
+  });
+  const laneHeight = {};
+  scenario.lanes.forEach((lane) => {
+    const max = Math.max(1, ...Object.keys(stacks).filter((key) => key.startsWith(lane.id + ":")).map((key) => stacks[key].length));
+    laneHeight[lane.id] = max * ROW + 28;
+  });
+  let top = 0;
+  const laneTop = {};
+  scenario.lanes.forEach((lane) => {
+    laneTop[lane.id] = top;
+    top += laneHeight[lane.id];
+  });
+  const maxPhase = Math.max(...items.map((item) => item.phase));
+  const width = LABEL + (maxPhase + 1) * COL + 40;
+  const canvas = el("div", "canvas");
+  canvas.style.width = `${width}px`;
+  canvas.style.height = `${top}px`;
+  scenario.lanes.forEach((lane) => {
+    const band = el("div", `lane ${lane.id}`);
+    band.style.top = `${laneTop[lane.id]}px`;
+    band.style.height = `${laneHeight[lane.id]}px`;
+    band.appendChild(el("b", "", lane.title));
+    canvas.appendChild(band);
+  });
+  const placed = {};
+  items.forEach((item) => {
+    const stack = stacks[`${item.lane}:${item.phase}`];
+    const index = stack.indexOf(item);
+    item.w = item.kind === "or" ? 72 : CARD_W;
+    item.h = item.kind === "or" ? 72 : 84;
+    item.x = LABEL + item.phase * COL + (item.kind === "or" ? 70 : 16);
+    item.y = laneTop[item.lane] + 16 + index * ROW;
+    placed[item.id] = item;
+  });
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "flows");
+  svg.innerHTML = `<defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1b2a4a"></path></marker></defs>`;
+  canvas.appendChild(svg);
+  graph().edges.forEach((edge) => {
+    const from = placed[edge.from];
+    const to = placed[edge.to];
+    if (!from || !to) return;
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    const x1 = from.x + from.w;
+    const y1 = from.y + from.h / 2;
+    const x2 = to.x;
+    const y2 = to.y + to.h / 2;
+    const forward = x2 > x1 + 8;
+    const d = forward
+      ? (Math.abs(y1 - y2) < 8 ? `M ${x1} ${y1} H ${x2 - 2}` : `M ${x1} ${y1} H ${(x1 + x2) / 2} V ${y2} H ${x2 - 2}`)
+      : `M ${from.x + from.w / 2} ${from.y + from.h} V ${y2}`;
+    path.setAttribute("d", d);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "#1b2a4a");
+    path.setAttribute("stroke-width", "1.4");
+    path.setAttribute("marker-end", "url(#arrow)");
+    svg.appendChild(path);
+    if (!edge.label || edge.label === "сразу") return;
+    const chip = el("div", "tag", edge.label);
+    chip.style.position = "absolute";
+    chip.style.left = `${to.x - 8}px`;
+    chip.style.top = `${to.y - 6}px`;
+    canvas.appendChild(chip);
+  });
+  items.forEach((item) => canvas.appendChild(card(item)));
+  const host = document.getElementById("canvas");
+  host.replaceChildren(canvas);
+}
+
+function card(item) {
+  if (item.kind === "or") {
+    const gate = el("div", "node or");
+    gate.style.left = `${item.x}px`;
+    gate.style.top = `${item.y}px`;
+    gate.append(el("i"), el("span", "", "любой"));
+    return gate;
+  }
+  const tone = item.kind === "action" ? "action" : item.lane;
+  const node = el("div", `node ${tone}`);
+  node.style.left = `${item.x}px`;
+  node.style.top = `${item.y}px`;
+  node.dataset.id = item.id;
+  const tag = item.kind === "action" ? scenario.channels.find((channel) => channel.id === item.channel).title : item.type;
+  node.append(el("span", "tag", item.kind === "action" ? `действие · ${tag}` : `событие · ${tag}`), el("strong", "", item.title), el("small", "", item.id));
+  if (item.initiator) node.appendChild(el("em", "", item.initiator));
+  return node;
+}
+
+function paintRun() {
+  document.getElementById("clock").textContent = `Игровое время: ${Math.floor(state.time)} с. В журнале ${state.journal.length}.`;
+  const log = document.getElementById("log");
+  log.replaceChildren();
+  state.journal.slice().reverse().forEach((row) => {
+    const line = el("div");
+    line.append(el("span", "", `${Math.floor(row.at)} с`), el("b", "", row.type === "action" ? "действие" : "событие"), el("span", "", `${row.title}`));
+    log.appendChild(line);
+  });
+  const scores = document.getElementById("scores");
+  scores.textContent = state.scores.length ? `В разбор уже легло: ${state.scores.map((item) => `${item.title} +${item.points}`).join("; ")}` : "Очков разбора пока нет.";
+  document.querySelectorAll(".node").forEach((node) => node.classList.toggle("on", state.seen[node.dataset.id] != null || state.at[node.dataset.id] != null));
+}
+
+function paintCheck() {
+  const report = validate();
+  const host = document.getElementById("check");
+  host.replaceChildren();
+  host.appendChild(el("p", report.ok ? "ok" : "bad", report.ok ? `Ссылки целы: ${report.actions} действий, ${report.events} событий, ${report.edges} переходов.` : report.errors.join(" ")));
+  const ors = scenario.events.filter((event) => event.when && event.when.any);
+  ors.forEach((event) => {
+    host.appendChild(el("p", "", `${event.id}: любой из ${event.when.any.map((item) => item.ref).join(", ")}`));
+  });
+}
+
+function boot() {
+  const moves = document.getElementById("moves");
+  scenario.actions.filter((item) => item.id !== "act-noise").forEach((item) => {
+    const button = el("button", "ghost", item.title);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      perform(state, item.id);
+      paintRun();
+    });
+    moves.appendChild(button);
+  });
+  moves.appendChild(Object.assign(el("button", "", "К следующему таймеру"), { type: "button", onclick: () => { jump(state); paintRun(); } }));
+  const who = document.getElementById("who");
+  [["it-support@nord.example", "it-support"], ["s.plotnikov@nord.example", "Сергей"], ["k.antonov@nord.example", "Кирилл"], ["dm:sergey", "личка Сергея"], ["dm:kirill", "личка Кирилла"], ["#it", "#it"], ["m.kotova@nord.example", "Марина"], ["i.lebedeva@nord.example", "Ирина"]].forEach(([id, title]) => {
+    who.appendChild(new Option(title, id));
+  });
+  document.getElementById("free").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const id = classify(document.getElementById("text").value, who.value);
+    perform(state, id);
+    paintRun();
+  });
+  paint();
+  paintRun();
+  paintCheck();
+}
+
+boot();
+</script>
+</body>
+</html>
