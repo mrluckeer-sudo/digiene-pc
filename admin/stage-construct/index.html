@@ -11,14 +11,32 @@
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; display: grid; grid-template-rows: auto 1fr; background: var(--paper); color: var(--ink); font-family: Manrope, sans-serif; }
-  header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); background: rgba(244,241,234,.96); }
-  h1 { margin: 0 12px 0 0; font-size: 20px; letter-spacing: -.03em; }
+  header { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); background: rgba(244,241,234,.96); }
+  .header-main { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
+  h1 { margin: 0 8px 0 0; font-size: 20px; letter-spacing: -.03em; }
   button, input, select, textarea { font: inherit; }
   header button, .side button { border: 0; background: var(--ink); color: white; border-radius: 999px; padding: 8px 12px; cursor: pointer; }
   header a.back { color: var(--ink); font-weight: 800; text-decoration: none; }
   header input.level-name { width: 220px; border: 1px solid var(--line); border-radius: 999px; padding: 8px 12px; background: white; }
   header button.ghost, .side button.ghost { background: #efeae1; color: var(--ink); }
-  .workspace { min-height: 0; display: grid; grid-template-columns: 1fr 320px; }
+  header button.on { background: var(--ink); color: white; }
+  #tryLevel { flex: none; background: var(--work); padding: 10px 18px; font-weight: 800; box-shadow: 0 8px 18px rgba(27,111,120,.22); }
+  .workspace { min-height: 0; display: grid; grid-template-columns: 212px minmax(0, 1fr); }
+  .workspace.has-side { grid-template-columns: 212px minmax(0, 1fr) 320px; }
+  .palette { border-right: 1px solid var(--line); background: white; padding: 16px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .palette p { margin: 0 0 2px; color: #4d5b73; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+  .tool { display: grid; gap: 3px; width: 100%; margin: 0; padding: 12px 12px 11px; text-align: left; cursor: grab; color: var(--ink); background: white; border: 1.5px solid var(--ink); border-radius: 14px; box-shadow: 0 6px 0 #e7e1d6; }
+  .tool b { font-size: 15px; }
+  .tool small { color: #4d5b73; font-size: 12px; font-weight: 650; }
+  .tool.event { background: #e7f4f6; border-color: var(--work); box-shadow: 0 6px 0 #d5e6e8; }
+  .tool:active { cursor: grabbing; transform: translateY(2px); box-shadow: 0 4px 0 #e7e1d6; }
+  .gates { display: flex; justify-content: space-between; padding: 6px 8px 0; }
+  .tool.gate { width: 74px; height: 74px; padding: 0; place-items: center; border-radius: 12px; transform: rotate(45deg); box-shadow: 4px 4px 0 #e7e1d6; }
+  .tool.gate span { transform: rotate(-45deg); font-weight: 800; font-size: 15px; }
+  .tool.gate:active { transform: rotate(45deg) translateY(2px); }
+  .drag-ghost { position: fixed; z-index: 30; width: 168px; margin: 0; pointer-events: none; transform: translate(-50%, -42%); opacity: .94; }
+  .drag-ghost.gate { width: 74px; height: 74px; transform: translate(-50%, -50%) rotate(45deg); }
+  #board.drop-target { box-shadow: inset 0 0 0 3px var(--work); }
   .board-wrap { min-width: 0; overflow: auto; }
   #board { position: relative; min-width: 1280px; height: 780px; }
   .lane { position: absolute; left: 0; right: 0; border-bottom: 1px solid var(--line); }
@@ -73,7 +91,8 @@
   .node.gate i { width: 64px; height: 64px; display: grid; place-items: center; background: white; border: 1.5px solid var(--ink); transform: rotate(45deg); border-radius: 8px; }
   .node.gate i b { transform: rotate(-45deg); font-size: 15px; }
   .node.gate.rim i { border-width: 3px; }
-  .side { border-left: 1px solid var(--line); background: white; overflow: auto; padding: 16px; }
+  .side { display: none; border-left: 1px solid var(--line); background: white; overflow: auto; padding: 16px; }
+  .workspace.has-side .side { display: block; }
   .side h2 { margin: 0 0 8px; font-size: 18px; }
   .side p { margin: 0 0 12px; color: #4d5b73; font-size: 14px; }
   label { display: grid; gap: 6px; margin: 0 0 12px; font-size: 13px; font-weight: 700; }
@@ -93,19 +112,25 @@
 </head>
 <body>
 <header>
-  <h1>Конструктор уровня</h1>
-  <a class="back" href="/admin/">Уровни</a>
-  <input class="level-name" id="levelName" placeholder="Название уровня" autocomplete="off">
-  <button type="button" id="saveLevel">Сохранить</button>
-  <button type="button" id="addAction">Действие</button>
-  <button type="button" id="addEvent">Событие</button>
-  <button type="button" class="ghost" id="addAnd">И</button>
-  <button type="button" class="ghost" id="addOr">Или</button>
-  <button type="button" class="ghost" id="addPerson">Адрес в справочник</button>
-  <button type="button" class="ghost" id="setup">Параметры</button>
+  <div class="header-main">
+    <h1>Конструктор уровня</h1>
+    <a class="back" href="/admin/">Уровни</a>
+    <input class="level-name" id="levelName" placeholder="Название уровня" autocomplete="off">
+    <button type="button" id="saveLevel">Сохранить</button>
+    <button type="button" class="ghost" id="setup">Параметры</button>
+  </div>
   <button type="button" id="tryLevel">Попробовать</button>
 </header>
 <div class="workspace">
+  <aside class="palette">
+    <p>На схему</p>
+    <button type="button" class="tool action" data-tool="action"><b>Действие</b><small>Жест игрока</small></button>
+    <button type="button" class="tool event" data-tool="event"><b>Событие</b><small>Письмо или сообщение</small></button>
+    <div class="gates">
+      <button type="button" class="tool gate" data-tool="and" aria-label="И"><span>И</span></button>
+      <button type="button" class="tool gate" data-tool="or" aria-label="Или"><span>Или</span></button>
+    </div>
+  </aside>
   <div class="board-wrap">
     <div id="board">
       <div class="lane fraud"><b>Мошеннический трек</b></div>
@@ -147,6 +172,7 @@ let levelId = "";
 let state = load();
 let selected = null;
 let drag = null;
+let directoryEdit = null;
 
 function readLevels() {
   try {
@@ -360,13 +386,14 @@ function clampNode(node) {
   node.y = Math.max(top, Math.min(bottom, node.y));
 }
 
-function addNode(kind, extra) {
+function addNode(kind, extra, at) {
+  const gate = kind === "gate";
   const node = Object.assign({
     id: uid(kind === "gate" ? "g" : kind[0]),
     kind,
     lane: "work",
-    x: 220 + (state.nodes.length % 4) * 240,
-    y: laneLayout().tops.work + 32 + Math.floor(state.nodes.length / 4) * 110,
+    x: at ? at.x - (gate ? 46 : 105) : 220 + (state.nodes.length % 4) * 240,
+    y: at ? at.y - (gate ? 46 : 48) : laneLayout().tops.work + 32 + Math.floor(state.nodes.length / 4) * 110,
     type: kind === "action" ? "vpn" : kind === "event" ? "mail" : extra,
     vpnOn: true,
     to: "",
@@ -1110,10 +1137,13 @@ function selectPeople(value, allowEmpty) {
 
 function paintSide() {
   side.replaceChildren();
-  if (!selected) {
-    side.append(Object.assign(document.createElement("h2"), { textContent: "Пока ничего не выбрано" }), Object.assign(document.createElement("p"), { textContent: "Карточку двигают за середину. Стрелку тянут с контура. У выбранной стрелки синяя точка двигает прямой участок, белая — конец по своей карточке." }));
-    return;
+  if (selected && selected.kind === "person") {
+    directoryEdit = selected.id;
+    selected = { kind: "setup" };
   }
+  document.querySelector(".workspace").classList.toggle("has-side", !!selected);
+  document.getElementById("setup").classList.toggle("on", !!(selected && selected.kind === "setup"));
+  if (!selected) return;
   if (selected.kind === "edge") {
     const edge = state.edges.find((item) => item.id === selected.id);
     side.append(Object.assign(document.createElement("h2"), { textContent: "Связь" }));
@@ -1167,7 +1197,6 @@ function paintSide() {
     side.appendChild(remove);
     return;
   }
-  if (selected.kind === "person") return paintPerson(selected.id);
   if (selected.kind === "setup") return paintSetup();
   const node = nodeById(selected.id);
   if (!node) return;
@@ -1418,6 +1447,7 @@ function paintSetup() {
   password.addEventListener("input", () => { settings.portalPassword = password.value; save(); });
   side.appendChild(field("Пароль портала", password));
   side.append(Object.assign(document.createElement("p"), { textContent: "Имя и фамилия заранее неизвестны. В тексте события пишите {Имя}, {Фамилия}, {логин} и {текущий пароль}. Логин — первая буква имени, точка и фамилия, транслитом. {текущий пароль} — пароль из этого поля, а после смены уже новый." }));
+  paintDirectory();
 }
 
 function paintCardsOnly() {
@@ -1436,8 +1466,28 @@ function paintCardsOnly() {
   });
 }
 
-function paintPerson(id) {
-  const item = id ? person(id) : { id: "", name: "", email: "", employee: true, dept: "" };
+function paintDirectory() {
+  side.append(Object.assign(document.createElement("h2"), { textContent: "Справочник" }));
+  if (directoryEdit !== null) paintAddress(directoryEdit);
+  const list = document.createElement("div");
+  list.className = "people";
+  state.people.forEach((human) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: `${human.name} · ${human.employee ? human.dept : "не сотрудник"}` });
+    button.addEventListener("click", () => { directoryEdit = human.id; paintSide(); });
+    list.appendChild(button);
+  });
+  side.appendChild(list);
+  if (directoryEdit === null) {
+    const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Новый адрес" });
+    add.addEventListener("click", () => { directoryEdit = ""; paintSide(); });
+    side.appendChild(add);
+  }
+}
+
+function paintAddress(id) {
+  const found = id ? person(id) : null;
+  if (id && !found) { directoryEdit = null; return; }
+  const item = found || { id: "", name: "", email: "", employee: true, dept: "" };
   side.append(Object.assign(document.createElement("h2"), { textContent: id ? "Адрес" : "Новый адрес" }));
   const name = Object.assign(document.createElement("input"), { value: item.name });
   const email = Object.assign(document.createElement("input"), { value: item.email });
@@ -1458,19 +1508,17 @@ function paintPerson(id) {
     const record = { id: item.id || uid("p"), name: name.value.trim(), email: email.value.trim(), employee: employee.checked, dept: employee.checked ? dept.value.trim() : "" };
     if (item.id) Object.assign(person(item.id), record);
     else state.people.push(record);
-    selected = null;
+    directoryEdit = null;
+    selected = { kind: "setup" };
     save();
     paint();
   });
-  side.appendChild(savePerson);
-  const list = document.createElement("div");
-  list.className = "people";
-  state.people.forEach((human) => {
-    const button = Object.assign(document.createElement("button"), { type: "button", textContent: `${human.name} · ${human.employee ? human.dept : "не сотрудник"}` });
-    button.addEventListener("click", () => { selected = { kind: "person", id: human.id }; paintSide(); });
-    list.appendChild(button);
-  });
-  side.appendChild(list);
+  const cancel = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Закрыть" });
+  cancel.addEventListener("click", () => { directoryEdit = null; paintSide(); });
+  const row = document.createElement("div");
+  row.className = "row";
+  row.append(savePerson, cancel);
+  side.appendChild(row);
 }
 
 function removeNode(id) {
@@ -1491,12 +1539,54 @@ function removeEdge(id) {
   paint();
 }
 
-document.getElementById("addAction").addEventListener("click", () => addNode("action", { type: "vpn" }));
-document.getElementById("addEvent").addEventListener("click", () => addNode("event", { type: "mail" }));
-document.getElementById("addAnd").addEventListener("click", () => addNode("gate", { type: "and" }));
-document.getElementById("addOr").addEventListener("click", () => addNode("gate", { type: "or" }));
-document.getElementById("addPerson").addEventListener("click", () => { selected = { kind: "person", id: "" }; paintSide(); });
-document.getElementById("setup").addEventListener("click", () => { selected = { kind: "setup" }; paintSide(); });
+const TOOLS = {
+  action: { kind: "action", extra: { type: "vpn" }, label: "Действие", hint: "Жест игрока", cls: "action" },
+  event: { kind: "event", extra: { type: "mail" }, label: "Событие", hint: "Письмо или сообщение", cls: "event" },
+  and: { kind: "gate", extra: { type: "and" }, label: "И", cls: "gate" },
+  or: { kind: "gate", extra: { type: "or" }, label: "Или", cls: "gate" }
+};
+
+function startToolDrag(event, id) {
+  const tool = TOOLS[id];
+  if (event.button !== 0 || !tool) return;
+  event.preventDefault();
+  const ghost = document.createElement("div");
+  ghost.className = `tool drag-ghost ${tool.cls}`;
+  if (tool.cls === "gate") ghost.appendChild(Object.assign(document.createElement("span"), { textContent: tool.label }));
+  else ghost.append(Object.assign(document.createElement("b"), { textContent: tool.label }), Object.assign(document.createElement("small"), { textContent: tool.hint }));
+  document.body.appendChild(ghost);
+  const overBoard = (ev) => {
+    const rect = board.getBoundingClientRect();
+    return ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+  };
+  const move = (ev) => {
+    ghost.style.left = `${ev.clientX}px`;
+    ghost.style.top = `${ev.clientY}px`;
+    board.classList.toggle("drop-target", overBoard(ev));
+  };
+  const up = (ev) => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    ghost.remove();
+    board.classList.remove("drop-target");
+    if (!overBoard(ev)) return;
+    addNode(tool.kind, tool.extra, point(ev));
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+  move(event);
+}
+
+document.querySelectorAll(".tool").forEach((button) => {
+  button.addEventListener("pointerdown", (event) => startToolDrag(event, button.dataset.tool));
+});
+document.getElementById("setup").addEventListener("click", () => {
+  if (selected && selected.kind === "setup") {
+    selected = null;
+    directoryEdit = null;
+  } else selected = { kind: "setup" };
+  paint();
+});
 document.getElementById("saveLevel").addEventListener("click", saveLevel);
 const openedLevel = readLevels().find((item) => item.id === levelId);
 if (openedLevel) document.getElementById("levelName").value = openedLevel.name;
