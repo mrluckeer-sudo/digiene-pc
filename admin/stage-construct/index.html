@@ -15,24 +15,51 @@
   h1 { margin: 0 12px 0 0; font-size: 20px; letter-spacing: -.03em; }
   button, input, select, textarea { font: inherit; }
   header button, .side button { border: 0; background: var(--ink); color: white; border-radius: 999px; padding: 8px 12px; cursor: pointer; }
+  header a.back { color: var(--ink); font-weight: 800; text-decoration: none; }
+  header input.level-name { width: 220px; border: 1px solid var(--line); border-radius: 999px; padding: 8px 12px; background: white; }
   header button.ghost, .side button.ghost { background: #efeae1; color: var(--ink); }
   .workspace { min-height: 0; display: grid; grid-template-columns: 1fr 320px; }
   .board-wrap { min-width: 0; overflow: auto; }
   #board { position: relative; min-width: 1280px; height: 780px; }
-  .lane { position: absolute; left: 0; right: 0; height: 260px; border-bottom: 1px solid var(--line); }
+  .lane { position: absolute; left: 0; right: 0; border-bottom: 1px solid var(--line); }
   .lane b { position: absolute; left: 12px; top: 12px; display: inline-block; padding: 6px 10px; border-radius: 999px; background: white; border: 1px solid var(--line); font-size: 13px; }
   .lane.fraud { background: #fbf6f4; }
   .lane.fraud b { color: var(--fraud); }
-  .lane.work { top: 260px; background: #f3f8f8; }
+  .lane.work { background: #f3f8f8; }
   .lane.work b { color: var(--work); }
-  .lane.noise { top: 520px; background: #f7f4ee; }
+  .lane.noise { background: #f7f4ee; }
+  #lane-grips { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+  .lane-resize { position: absolute; left: 0; right: 0; height: 14px; transform: translateY(-50%); pointer-events: auto; cursor: ns-resize; background: transparent; border: 0; padding: 0; }
+  .lane-resize::after { content: ""; position: absolute; left: 50%; top: 50%; width: 42px; height: 5px; border-radius: 999px; background: #c9c2b4; transform: translate(-50%, -50%); }
   svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; }
-  svg.wires path { fill: none; stroke: var(--ink); stroke-width: 1.6; }
-  svg.wires path.hit { stroke: transparent; stroke-width: 14; }
+  svg.wires path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+  svg.wires path.hit { stroke: transparent; stroke-width: 16; }
   svg.wires path.pick { stroke: var(--work); stroke-width: 2.4; }
-  .delay { position: absolute; transform: translate(-50%, -50%); background: white; border: 1px solid var(--ink); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  #handles { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+  .handle { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: white; border: 2px solid #2f6fed; transform: translate(-50%, -50%); pointer-events: auto; cursor: grab; box-shadow: 0 0 0 1px white; }
+  .handle.seg { background: #2f6fed; width: 10px; height: 10px; }
+  .handle.seg.h { cursor: ns-resize; }
+  .handle.seg.v { cursor: ew-resize; }
+  .delay { position: absolute; transform: translate(-50%, -50%); background: white; border: 1px solid var(--ink); border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; cursor: pointer; z-index: 3; }
   .delay.pick { background: #e2b431; }
-  .node { position: absolute; width: 210px; min-height: 86px; padding: 10px 12px; background: white; border: 1.5px solid var(--ink); border-radius: 14px; cursor: grab; user-select: none; }
+  .delay.unless { border-style: dashed; }
+  .drop { min-height: 74px; border: 1.5px dashed var(--ink); border-radius: 12px; padding: 10px; background: var(--paper); font-weight: 500; }
+  .drop.over { border-color: var(--work); background: #e7f4f6; }
+  .drop b, .drop small { display: block; }
+  .drop small { margin-top: 4px; color: #4d5b73; font-weight: 500; }
+  .drop button { margin-top: 8px; }
+  .node { position: absolute; width: 210px; min-height: 86px; padding: 10px 12px; background: white; border: 1.5px solid var(--ink); border-radius: 14px; cursor: grab; user-select: none; overflow: visible; }
+  .node.event strong { padding-right: 78px; }
+  .tag { position: absolute; top: 8px; right: 8px; padding: 2px 7px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font-size: 10px; font-weight: 800; letter-spacing: .03em; }
+  .pin { position: absolute; right: -8px; width: 16px; height: 16px; border-radius: 50%; background: white; border: 2px solid var(--ink); transform: translateY(-50%); cursor: crosshair; z-index: 2; }
+  .pin span { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 700; font-style: normal; pointer-events: none; }
+  .pin.else { border-style: dashed; }
+  .kinds { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 12px; }
+  .kinds .check { margin: 0; }
+  .credits { display: grid; gap: 6px; margin: 0 0 12px; }
+  .credits .check { align-items: flex-start; }
+  .exit { margin: 0 0 12px; padding: 10px 10px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+  .exit > b { display: block; margin-bottom: 8px; }
   .node.rim { outline: 3px solid var(--ink); outline-offset: 0; cursor: crosshair; }
   .node.pick { box-shadow: 0 0 0 3px #e2b431; }
   .node.fraud { background: #f8ebe7; border-color: var(--fraud); }
@@ -41,6 +68,7 @@
   .node.action { background: white; }
   .node strong { display: block; font-size: 14px; }
   .node small { display: block; margin-top: 4px; color: #4d5b73; font-size: 12px; }
+  .node small[hidden] { display: none; }
   .node.gate { width: 92px; height: 92px; min-height: 0; padding: 0; display: grid; place-items: center; background: transparent; border: 0; }
   .node.gate i { width: 64px; height: 64px; display: grid; place-items: center; background: white; border: 1.5px solid var(--ink); transform: rotate(45deg); border-radius: 8px; }
   .node.gate i b { transform: rotate(-45deg); font-size: 15px; }
@@ -66,11 +94,16 @@
 <body>
 <header>
   <h1>Конструктор уровня</h1>
+  <a class="back" href="/admin/">Уровни</a>
+  <input class="level-name" id="levelName" placeholder="Название уровня" autocomplete="off">
+  <button type="button" id="saveLevel">Сохранить</button>
   <button type="button" id="addAction">Действие</button>
   <button type="button" id="addEvent">Событие</button>
   <button type="button" class="ghost" id="addAnd">И</button>
   <button type="button" class="ghost" id="addOr">Или</button>
   <button type="button" class="ghost" id="addPerson">Адрес в справочник</button>
+  <button type="button" class="ghost" id="setup">Параметры</button>
+  <button type="button" id="tryLevel">Попробовать</button>
 </header>
 <div class="workspace">
   <div class="board-wrap">
@@ -81,17 +114,22 @@
       <svg class="wires" id="wires"></svg>
       <div id="chips"></div>
       <div id="nodes"></div>
+      <div id="handles"></div>
+      <div id="lane-grips"></div>
     </div>
   </div>
   <aside class="side" id="side"></aside>
 </div>
 <script>
 const KEY = "nord-construct-v1";
-const LANES = [["fraud", 0], ["work", 260], ["noise", 520]];
+const LEVELS_KEY = "nord-levels-v1";
+const LANE_IDS = ["fraud", "work", "noise"];
+const LANE_MIN = 220;
 const board = document.getElementById("board");
 const nodesEl = document.getElementById("nodes");
 const wires = document.getElementById("wires");
 const chips = document.getElementById("chips");
+const handles = document.getElementById("handles");
 const side = document.getElementById("side");
 
 const seedPeople = [
@@ -105,16 +143,89 @@ const seedPeople = [
   ["p-ilya", "Илья Фомин", "i.fomin@nord-portal.example", false, ""]
 ].map(([id, name, email, employee, dept]) => ({ id, name, email, employee, dept }));
 
+let levelId = "";
 let state = load();
 let selected = null;
 let drag = null;
 
+function readLevels() {
+  try {
+    const list = JSON.parse(localStorage.getItem(LEVELS_KEY) || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function writeLevels(list) {
+  localStorage.setItem(LEVELS_KEY, JSON.stringify(list));
+}
+
+function snapshot() {
+  return JSON.parse(JSON.stringify(state));
+}
+
 function load() {
+  const query = new URLSearchParams(location.search);
+  if (query.get("new") === "1") {
+    levelId = "";
+    const blank = withSettings({ next: 1, people: seedPeople.map((person) => Object.assign({}, person)), nodes: [], edges: [], person: null });
+    localStorage.setItem(KEY, JSON.stringify(blank));
+    return blank;
+  }
+  const requested = query.get("level") || "";
+  if (requested) {
+    const found = readLevels().find((item) => item.id === requested && item.diagram);
+    if (found) {
+      levelId = found.id;
+      const diagram = withSettings(JSON.parse(JSON.stringify(found.diagram)));
+      localStorage.setItem(KEY, JSON.stringify(diagram));
+      return diagram;
+    }
+  }
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || "");
-    if (saved && Array.isArray(saved.people) && Array.isArray(saved.nodes)) return saved;
+    if (saved && Array.isArray(saved.people) && Array.isArray(saved.nodes)) return withSettings(saved);
   } catch (err) { /* пустое поле */ }
-  return { next: 1, people: seedPeople, nodes: [], edges: [], person: null };
+  return withSettings({ next: 1, people: seedPeople, nodes: [], edges: [], person: null });
+}
+
+function saveLevel() {
+  const input = document.getElementById("levelName");
+  const name = input.value.trim() || "Без названия";
+  input.value = name;
+  const list = readLevels();
+  const diagram = snapshot();
+  const now = Date.now();
+  if (!levelId || !list.some((item) => item.id === levelId)) {
+    levelId = `lvl${now.toString(36)}`;
+    list.unshift({ id: levelId, name, savedAt: now, diagram });
+    history.replaceState(null, "", `?level=${encodeURIComponent(levelId)}`);
+  } else {
+    const item = list.find((entry) => entry.id === levelId);
+    item.name = name;
+    item.savedAt = now;
+    item.diagram = diagram;
+  }
+  writeLevels(list);
+  save();
+  const button = document.getElementById("saveLevel");
+  button.textContent = "Сохранено";
+  window.setTimeout(() => { button.textContent = "Сохранить"; }, 1200);
+}
+
+function withSettings(saved) {
+  const settings = saved.settings && typeof saved.settings === "object" ? saved.settings : {};
+  if (!String(settings.vpnCode || "").trim()) settings.vpnCode = "NORD-VPN-19";
+  if (!String(settings.portalPassword || "").trim()) settings.portalPassword = "Welcome2026!";
+  saved.settings = settings;
+  const lanes = saved.lanes && typeof saved.lanes === "object" ? saved.lanes : {};
+  saved.lanes = {
+    fraud: Math.max(LANE_MIN, Number(lanes.fraud) || 260),
+    work: Math.max(LANE_MIN, Number(lanes.work) || 260),
+    noise: Math.max(LANE_MIN, Number(lanes.noise) || 260)
+  };
+  return saved;
 }
 
 function save() {
@@ -136,21 +247,116 @@ function personName(id) {
   return found ? found.name : "не выбран";
 }
 
+function laneLayout() {
+  const tops = {};
+  let y = 0;
+  LANE_IDS.forEach((id) => {
+    tops[id] = y;
+    y += state.lanes[id];
+  });
+  return { tops, total: y };
+}
+
 function laneOf(y, h) {
   const mid = y + h / 2;
-  if (mid < 260) return "fraud";
-  if (mid < 520) return "work";
+  const layout = laneLayout();
+  if (mid < layout.tops.work) return "fraud";
+  if (mid < layout.tops.noise) return "work";
   return "noise";
+}
+
+function applyLanes() {
+  const layout = laneLayout();
+  board.style.height = `${layout.total}px`;
+  LANE_IDS.forEach((id) => {
+    const lane = board.querySelector(`.lane.${id}`);
+    lane.style.top = `${layout.tops[id]}px`;
+    lane.style.height = `${state.lanes[id]}px`;
+  });
+  const grips = document.getElementById("lane-grips");
+  grips.replaceChildren();
+  LANE_IDS.forEach((id) => {
+    const grip = document.createElement("div");
+    grip.className = "lane-resize";
+    grip.title = "Потянуть, чтобы изменить высоту трека";
+    grip.style.top = `${layout.tops[id] + state.lanes[id]}px`;
+    grip.addEventListener("pointerdown", (event) => startLaneResize(event, id));
+    grips.appendChild(grip);
+  });
+}
+
+function startLaneResize(event, id) {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const origin = event.clientY;
+  const start = state.lanes[id];
+  const move = (ev) => setLaneHeight(id, start + ev.clientY - origin);
+  track(move);
+}
+
+function setLaneHeight(id, next) {
+  next = Math.max(LANE_MIN, Math.min(1600, Math.round(next)));
+  const prev = state.lanes[id];
+  if (next === prev) return;
+  const boundary = laneLayout().tops[id] + prev;
+  const dy = next - prev;
+  state.lanes[id] = next;
+  state.nodes.forEach((node) => {
+    if (node.y + node.h / 2 >= boundary) node.y += dy;
+  });
+  state.edges.forEach((edge) => {
+    (edge.elbows || []).forEach((elbow) => {
+      if (elbow.y >= boundary) elbow.y += dy;
+    });
+  });
+  state.nodes.forEach(clampNode);
+  paint();
+}
+
+function hasPins(node) {
+  return !!(node && node.kind === "action" && (node.variants || []).length);
+}
+
+function needsElse(node) {
+  return (node.variants || []).some((variant) => partsOf(variant).some((part) => part.type === "mail" || part.type === "message"));
+}
+
+function pinList(node) {
+  if (!hasPins(node)) return [];
+  const pins = [...node.variants];
+  if (needsElse(node)) pins.push({ id: "else", name: "Иначе" });
+  return pins;
+}
+
+function pinPoint(node, pinId) {
+  const pins = pinList(node);
+  const index = Math.max(0, pins.findIndex((pin) => pin.id === (pinId || "else")));
+  const step = node.h / (pins.length + 1);
+  return { x: node.x + node.w, y: node.y + step * (index + 1), side: "right" };
+}
+
+function nearestPin(node, y) {
+  const pins = pinList(node);
+  let best = "else";
+  let bestD = Infinity;
+  pins.forEach((pin) => {
+    const dist = Math.abs(pinPoint(node, pin.id).y - y);
+    if (dist < bestD) { bestD = dist; best = pin.id; }
+  });
+  return best;
 }
 
 function clampNode(node) {
   node.w = node.kind === "gate" ? 92 : 210;
-  node.h = node.kind === "gate" ? 92 : 96;
+  const pins = pinList(node).length;
+  node.h = node.kind === "gate" ? 92 : Math.max(96, Math.min(200, 34 + pins * 26));
   node.x = Math.max(168, node.x);
-  node.y = Math.max(8, Math.min(780 - node.h - 8, node.y));
+  const layout = laneLayout();
+  node.y = Math.max(8, Math.min(layout.total - node.h - 8, node.y));
   node.lane = laneOf(node.y, node.h);
-  const top = node.lane === "fraud" ? 8 : node.lane === "work" ? 268 : 528;
-  const bottom = top + 260 - node.h - 16;
+  const top = layout.tops[node.lane] + 8;
+  const bottom = layout.tops[node.lane] + state.lanes[node.lane] - node.h - 8;
   node.y = Math.max(top, Math.min(bottom, node.y));
 }
 
@@ -160,7 +366,7 @@ function addNode(kind, extra) {
     kind,
     lane: "work",
     x: 220 + (state.nodes.length % 4) * 240,
-    y: 292 + Math.floor(state.nodes.length / 4) * 110,
+    y: laneLayout().tops.work + 32 + Math.floor(state.nodes.length / 4) * 110,
     type: kind === "action" ? "vpn" : kind === "event" ? "mail" : extra,
     vpnOn: true,
     to: "",
@@ -181,55 +387,210 @@ function nodeById(id) {
   return state.nodes.find((item) => item.id === id);
 }
 
+const PC_ACTS = [["boot", "Включил компьютер"]];
+const PORTAL_ACTS = [["password", "Поменял пароль"], ["sessions", "Завершил все сессии"], ["login", "Авторизовался на портале"]];
+
+function actTitle(list, id) {
+  const found = list.find((item) => item[0] === id);
+  return found ? found[1] : list[0][1];
+}
+
+const ACTION_KINDS = [["vpn", "VPN"], ["pc", "ПК"], ["portal", "Портал"], ["mail", "Почта"], ["message", "Сообщение"]];
+
+function blankPart(type) {
+  return { type, vpnOn: true, act: type === "portal" ? "login" : "boot", to: "", cc: "", subject: "", summary: "" };
+}
+
+function partsOf(owner) {
+  if (!owner) return [];
+  if (Array.isArray(owner.parts) && owner.parts.length) return owner.parts;
+  if (owner.kind === "action" || owner.type) {
+    return [{
+      type: owner.type || "vpn",
+      vpnOn: owner.vpnOn !== false,
+      act: owner.act || (owner.type === "portal" ? "login" : "boot"),
+      to: owner.to || "",
+      cc: owner.cc || "",
+      subject: owner.subject || "",
+      summary: owner.summary || ""
+    }];
+  }
+  return [];
+}
+
+function storedParts(owner) {
+  if (!Array.isArray(owner.parts)) owner.parts = partsOf(owner).map((part) => Object.assign({}, part));
+  return owner.parts;
+}
+
+function kindTitle(part) {
+  if (!part) return "Действие";
+  if (part.type === "vpn") return part.vpnOn === false ? "VPN выключен" : "VPN включён";
+  if (part.type === "pc") return "ПК";
+  if (part.type === "portal") return actTitle(PORTAL_ACTS, part.act || "login");
+  if (part.type === "message") return "Сообщение";
+  return part.subject || "Письмо";
+}
+function headlineOf(node) {
+  const parts = [];
+  (node.variants && node.variants.length ? node.variants : [node]).forEach((owner) => partsOf(owner).forEach((part) => parts.push(part)));
+  const types = [...new Set(parts.map((part) => part.type))];
+  if (types.length !== 1) return "Действие";
+  if (types[0] === "vpn") return "VPN";
+  if (types[0] === "pc") return "ПК";
+  if (types[0] === "portal") return "Портал";
+  if (types[0] === "message") return "Сообщение";
+  return "Письмо";
+}
+
+function variantTitle(variant) {
+  if (variant.name && String(variant.name).trim()) return String(variant.name).trim();
+  const parts = partsOf(variant);
+  if (parts.length > 1) return parts.map(kindTitle).join(" · ");
+  return parts.length ? kindTitle(parts[0]) : "Вариант";
+}
+
 function titleOf(node) {
   if (node.kind === "gate") return node.type === "and" ? "И" : "Или";
-  if (node.kind === "action" && node.type === "vpn") return node.vpnOn ? "VPN включён" : "VPN выключен";
-  if (node.kind === "action" && node.type === "mail") return "Письмо";
-  if (node.kind === "action" && node.type === "message") return "Сообщение";
-  if (node.kind === "event" && node.type === "mail") return "Письмо";
+  if (node.kind === "action") {
+    const parts = partsOf(node);
+    if ((node.variants || []).length) return headlineOf(node);
+    if (parts.length > 1) return "Действие";
+    return kindTitle(parts[0]);
+  }
+  if (node.kind === "event" && node.type === "mail") return node.subject ? node.subject : "Письмо";
   return "Сообщение";
 }
 
 function detailOf(node) {
   if (node.kind === "gate") return node.type === "and" ? "Все входы" : "Любой вход";
+  if (node.kind === "action") {
+    const parts = partsOf(node);
+    if ((node.variants || []).length) return "";
+    if (parts.length > 1) return parts.map(kindTitle).join(" · ");
+  }
   if (node.kind === "action" && node.type === "vpn") return "Флаг сети";
-  if (node.kind === "action") return `${personName(node.to)}${node.summary ? " · " + node.summary : ""}`;
-  return `${personName(node.from)}${node.text ? " · " + node.text.slice(0, 42) : ""}`;
+  if (node.kind === "action" && node.type === "pc") return actTitle(PC_ACTS, node.act);
+  if (node.kind === "action" && node.type === "portal") return actTitle(PORTAL_ACTS, node.act);
+  if (node.kind === "action" && node.type === "mail") {
+    const bits = [personName(node.to), node.subject].filter((part) => part && part !== "не выбран");
+    if ((node.variants || []).length) bits.push(`${node.variants.length} вар.`);
+    return bits.join(" · ");
+  }
+  if (node.kind === "action") {
+    const count = (node.variants || []).length;
+    return `${personName(node.to)}${count ? " · " + count + " вар." : node.summary ? " · " + node.summary : ""}`;
+  }
+  if (node.kind === "event" && node.type === "mail") return eventDetail(node, [personName(node.from), node.subject]);
+  return eventDetail(node, [personName(node.from), node.text ? node.text.slice(0, 42) : ""]);
+}
+
+function eventDetail(node, bits) {
+  const count = (node.tasks || []).length;
+  if (count) bits.push(`задачи: ${count}`);
+  return bits.filter((part) => part && part !== "не выбран").join(" · ");
+}
+
+function definedTasks() {
+  const list = [];
+  state.nodes.forEach((node) => {
+    if (node.kind !== "event") return;
+    (node.tasks || []).forEach((task) => {
+      const name = String(task.title || "").trim() || "Без названия";
+      list.push({ id: task.id, label: `${name} · ${titleOf(node)}` });
+    });
+  });
+  return list;
+}
+
+function forgetTask(id) {
+  const drop = (owner, key) => {
+    if (!owner || !Array.isArray(owner[key])) return;
+    owner[key] = owner[key].filter((item) => item !== id);
+  };
+  state.nodes.forEach((node) => {
+    drop(node, "doneTasks");
+    drop(node, "elseTasks");
+    (node.variants || []).forEach((variant) => drop(variant, "doneTasks"));
+  });
+}
+
+function paintCredits(parent, owner, key) {
+  const tasks = definedTasks();
+  parent.append(Object.assign(document.createElement("p"), { textContent: tasks.length ? "Отметьте задачи, которые здесь закрываются." : "Сначала добавьте задачи на событиях. Здесь их можно будет зачесть." }));
+  if (!tasks.length) return;
+  owner[key] = Array.isArray(owner[key]) ? owner[key] : [];
+  const box = document.createElement("div");
+  box.className = "credits";
+  tasks.forEach((task) => {
+    const label = document.createElement("label");
+    label.className = "check";
+    const input = Object.assign(document.createElement("input"), { type: "checkbox" });
+    input.checked = owner[key].includes(task.id);
+    input.addEventListener("change", () => {
+      const current = Array.isArray(owner[key]) ? owner[key] : [];
+      owner[key] = input.checked ? current.concat(task.id) : current.filter((item) => item !== task.id);
+      save();
+    });
+    label.append(input, document.createTextNode(task.label));
+    box.appendChild(label);
+  });
+  parent.appendChild(box);
 }
 
 function paint() {
+  applyLanes();
   nodesEl.replaceChildren();
   state.nodes.forEach((node) => {
     clampNode(node);
     const card = document.createElement("article");
-    card.className = `node ${node.kind === "action" ? "action" : node.lane}${node.kind === "gate" ? " gate" : ""}${selected && selected.kind === "node" && selected.id === node.id ? " pick" : ""}`;
+    card.className = `node ${node.kind === "action" ? "action" : node.lane}${node.kind === "gate" ? " gate" : ""}${node.kind === "event" ? " event" : ""}${selected && selected.kind === "node" && selected.id === node.id ? " pick" : ""}`;
     card.style.left = `${node.x}px`;
     card.style.top = `${node.y}px`;
+    card.style.width = `${node.w}px`;
+    card.style.height = `${node.h}px`;
     card.dataset.id = node.id;
     if (node.kind === "gate") {
       const diamond = document.createElement("i");
       diamond.appendChild(Object.assign(document.createElement("b"), { textContent: titleOf(node) }));
       card.appendChild(diamond);
     } else {
-      card.append(Object.assign(document.createElement("strong"), { textContent: titleOf(node) }), Object.assign(document.createElement("small"), { textContent: detailOf(node) }));
+      const detail = detailOf(node);
+      const small = Object.assign(document.createElement("small"), { textContent: detail });
+      if (!detail) small.hidden = true;
+      card.append(Object.assign(document.createElement("strong"), { textContent: titleOf(node) }), small);
+      if (node.kind === "event") {
+        card.appendChild(Object.assign(document.createElement("b"), { className: "tag", textContent: node.type === "message" ? "Сообщение" : "Почта" }));
+      }
+      pinList(node).forEach((pin) => {
+        const dot = document.createElement("i");
+        dot.className = `pin${pin.id === "else" ? " else" : ""}`;
+        dot.dataset.pin = pin.id;
+        dot.style.top = `${pinPoint(node, pin.id).y - node.y}px`;
+        dot.appendChild(Object.assign(document.createElement("span"), { textContent: pin.id === "else" ? "Иначе" : variantTitle(pin) }));
+        card.appendChild(dot);
+      });
     }
     card.addEventListener("pointermove", (event) => card.classList.toggle("rim", nearEdge(event, card)));
     card.addEventListener("pointerleave", () => card.classList.remove("rim"));
     card.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       event.stopPropagation();
+      const ontoEdge = selected && selected.kind === "edge" ? selected.id : "";
       selected = { kind: "node", id: node.id };
       nodesEl.querySelectorAll(".node").forEach((item) => item.classList.toggle("pick", item.dataset.id === node.id));
-      paintSide();
-      if (nearEdge(event, card)) startLink(event, node.id);
-      else startMove(event, node);
+      if (!ontoEdge) paintSide();
+      const pinEl = event.target.closest(".pin");
+      if (pinEl) startLink(event, node.id, pinEl.dataset.pin);
+      else if (nearEdge(event, card) && !hasPins(node)) startLink(event, node.id, "");
+      else startMove(event, node, ontoEdge);
     });
     nodesEl.appendChild(card);
   });
-  paintWires();
-  paintSide();
   const maxX = state.nodes.reduce((max, node) => Math.max(max, node.x + node.w + 80), 1280);
   board.style.minWidth = `${maxX}px`;
+  paintWires();
+  paintSide();
 }
 
 function nearEdge(event, card) {
@@ -244,12 +605,20 @@ function point(event) {
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
 
-function startMove(event, node) {
+function startMove(event, node, ontoEdge) {
   const origin = point(event);
   const home = { x: node.x, y: node.y };
   const card = nodesEl.querySelector(`[data-id="${node.id}"]`);
-  card.setPointerCapture(event.pointerId);
+  try { card.setPointerCapture(event.pointerId); } catch (err) { /* указатель уже отпущен */ }
+  function overSlot(ev) {
+    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+    return !!(ontoEdge && hit && hit.closest(".drop"));
+  }
   function move(ev) {
+    const slot = document.querySelector(".drop");
+    const over = overSlot(ev);
+    if (slot) slot.classList.toggle("over", over);
+    if (over) return;
     const now = point(ev);
     node.x = home.x + now.x - origin.x;
     node.y = home.y + now.y - origin.y;
@@ -257,9 +626,22 @@ function startMove(event, node) {
     card.style.top = `${node.y}px`;
     paintWires();
   }
-  function up() {
+  function up(ev) {
     card.removeEventListener("pointermove", move);
     card.removeEventListener("pointerup", up);
+    if (overSlot(ev)) {
+      node.x = home.x;
+      node.y = home.y;
+      const edge = state.edges.find((item) => item.id === ontoEdge);
+      if (edge && node.kind !== "gate" && node.id !== edge.from && node.id !== edge.to) {
+        edge.mode = "unless";
+        edge.cancel = node.id;
+      }
+      selected = edge ? { kind: "edge", id: edge.id } : selected;
+      save();
+      paint();
+      return;
+    }
     clampNode(node);
     save();
     paint();
@@ -268,8 +650,8 @@ function startMove(event, node) {
   card.addEventListener("pointerup", up);
 }
 
-function startLink(event, fromId) {
-  drag = { fromId, x: 0, y: 0 };
+function startLink(event, fromId, fromPin) {
+  drag = { fromId, fromPin: fromPin || "", x: 0, y: 0 };
   const move = (ev) => {
     const now = point(ev);
     drag.x = now.x;
@@ -282,8 +664,8 @@ function startLink(event, fromId) {
     const hit = document.elementFromPoint(ev.clientX, ev.clientY);
     const card = hit && hit.closest(".node");
     const toId = card && card.dataset.id;
-    if (toId && toId !== fromId && !state.edges.some((edge) => edge.from === fromId && edge.to === toId)) {
-      state.edges.push({ id: uid("e"), from: fromId, to: toId, delay: 0 });
+    if (toId && toId !== fromId && !state.edges.some((edge) => edge.from === fromId && edge.to === toId && (edge.fromPin || "") === (fromPin || ""))) {
+      state.edges.push({ id: uid("e"), from: fromId, to: toId, delay: 0, fromPin: fromPin || "" });
       save();
     }
     drag = null;
@@ -294,24 +676,249 @@ function startLink(event, fromId) {
   move(event);
 }
 
-function route(from, to) {
-  const fc = { x: from.x + from.w / 2, y: from.y + from.h / 2 };
-  const tc = { x: to.x + (to.w || 0) / 2, y: to.y + (to.h || 0) / 2 };
-  const dx = tc.x - fc.x;
-  const dy = tc.y - fc.y;
-  let points;
-  if (Math.abs(dx) >= Math.abs(dy)) {
-    const start = { x: dx >= 0 ? from.x + from.w : from.x, y: fc.y };
-    const end = { x: dx >= 0 ? to.x : to.x + (to.w || 0), y: tc.y };
-    const mid = (start.x + end.x) / 2;
-    points = [start, { x: mid, y: start.y }, { x: mid, y: end.y }, end];
-  } else {
-    const start = { x: fc.x, y: dy >= 0 ? from.y + from.h : from.y };
-    const end = { x: tc.x, y: dy >= 0 ? to.y : to.y + (to.h || 0) };
-    const mid = (start.y + end.y) / 2;
-    points = [start, { x: start.x, y: mid }, { x: end.x, y: mid }, end];
+function outline(node) {
+  if (node.kind === "gate") {
+    const cx = node.x + node.w / 2;
+    const cy = node.y + node.h / 2;
+    const verts = [
+      { x: cx, y: node.y },
+      { x: node.x + node.w, y: cy },
+      { x: cx, y: node.y + node.h },
+      { x: node.x, y: cy }
+    ];
+    return verts.map((vert, index) => ({ x1: vert.x, y1: vert.y, x2: verts[(index + 1) % 4].x, y2: verts[(index + 1) % 4].y }));
   }
-  return points.filter((point, index) => index === 0 || point.x !== points[index - 1].x || point.y !== points[index - 1].y);
+  const { x, y, w, h } = node;
+  return [
+    { x1: x, y1: y, x2: x + w, y2: y },
+    { x1: x + w, y1: y, x2: x + w, y2: y + h },
+    { x1: x + w, y1: y + h, x2: x, y2: y + h },
+    { x1: x, y1: y + h, x2: x, y2: y }
+  ];
+}
+
+function sideOf(node, spot) {
+  const dx = spot.x - (node.x + node.w / 2);
+  const dy = spot.y - (node.y + node.h / 2);
+  if (Math.abs(dx) > Math.abs(dy)) return dx >= 0 ? "right" : "left";
+  return dy >= 0 ? "bottom" : "top";
+}
+
+function nearestT(node, x, y) {
+  const edges = outline(node).map((edge) => ({ ...edge, len: Math.hypot(edge.x2 - edge.x1, edge.y2 - edge.y1) || 0.01 }));
+  const total = edges.reduce((sum, edge) => sum + edge.len, 0);
+  let best = 0;
+  let bestD = Infinity;
+  let walked = 0;
+  edges.forEach((edge) => {
+    const dx = edge.x2 - edge.x1;
+    const dy = edge.y2 - edge.y1;
+    let u = ((x - edge.x1) * dx + (y - edge.y1) * dy) / (dx * dx + dy * dy);
+    u = Math.min(1, Math.max(0, u));
+    const px = edge.x1 + dx * u;
+    const py = edge.y1 + dy * u;
+    const dist = (px - x) ** 2 + (py - y) ** 2;
+    if (dist < bestD) {
+      bestD = dist;
+      best = (walked + edge.len * u) / total;
+    }
+    walked += edge.len;
+  });
+  return best;
+}
+
+function perimeterPoint(node, t) {
+  const edges = outline(node).map((edge) => ({ ...edge, len: Math.hypot(edge.x2 - edge.x1, edge.y2 - edge.y1) || 0.01 }));
+  const total = edges.reduce((sum, edge) => sum + edge.len, 0);
+  let dist = (((t % 1) + 1) % 1) * total;
+  for (const edge of edges) {
+    if (dist <= edge.len) {
+      const u = dist / edge.len;
+      const spot = { x: edge.x1 + (edge.x2 - edge.x1) * u, y: edge.y1 + (edge.y2 - edge.y1) * u };
+      spot.side = sideOf(node, spot);
+      return spot;
+    }
+    dist -= edge.len;
+  }
+  const last = edges[edges.length - 1];
+  return { x: last.x2, y: last.y2, side: "left" };
+}
+
+function facingSide(node, other) {
+  const dx = (other.x + other.w / 2) - (node.x + node.w / 2);
+  const dy = (other.y + other.h / 2) - (node.y + node.h / 2);
+  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? "right" : "left";
+  return dy >= 0 ? "bottom" : "top";
+}
+
+function defaultT(node, other) {
+  const cx = node.x + node.w / 2;
+  const cy = node.y + node.h / 2;
+  const side = facingSide(node, other);
+  const spot = side === "top" ? { x: cx, y: node.y } : side === "bottom" ? { x: cx, y: node.y + node.h } : side === "left" ? { x: node.x, y: cy } : { x: node.x + node.w, y: cy };
+  return nearestT(node, spot.x, spot.y);
+}
+
+function autoElbows(start, end) {
+  const horizontal = (side) => side === "left" || side === "right";
+  if (horizontal(start.side) && horizontal(end.side)) {
+    const mid = (start.x + end.x) / 2;
+    return [{ x: mid, y: start.y }, { x: mid, y: end.y }];
+  }
+  if (!horizontal(start.side) && !horizontal(end.side)) {
+    const mid = (start.y + end.y) / 2;
+    return [{ x: start.x, y: mid }, { x: end.x, y: mid }];
+  }
+  if (horizontal(start.side)) return [{ x: end.x, y: start.y }];
+  return [{ x: start.x, y: end.y }];
+}
+
+function stick(start, end, elbows) {
+  if (!elbows.length) return autoElbows(start, end);
+  const first = { x: elbows[0].x, y: elbows[0].y };
+  if (Math.abs(first.y - start.y) <= Math.abs(first.x - start.x)) first.y = start.y;
+  else first.x = start.x;
+  if (elbows.length === 1) {
+    if (Math.abs(first.y - end.y) <= Math.abs(first.x - end.x)) first.y = end.y;
+    else first.x = end.x;
+    const meetsStart = Math.abs(first.x - start.x) < 0.8 || Math.abs(first.y - start.y) < 0.8;
+    const meetsEnd = Math.abs(first.x - end.x) < 0.8 || Math.abs(first.y - end.y) < 0.8;
+    return meetsStart && meetsEnd ? [first] : autoElbows(start, end);
+  }
+  const last = { x: elbows[elbows.length - 1].x, y: elbows[elbows.length - 1].y };
+  if (Math.abs(last.y - end.y) <= Math.abs(last.x - end.x)) last.y = end.y;
+  else last.x = end.x;
+  if (Math.abs(first.x - last.x) <= Math.abs(first.y - last.y)) last.x = first.x;
+  else last.y = first.y;
+  return [first, last];
+}
+
+function slidePort(node, t, horizontal, value) {
+  const current = perimeterPoint(node, t);
+  let x = current.x;
+  let y = current.y;
+  if ((current.side === "left" || current.side === "right") && horizontal) {
+    y = Math.min(node.y + node.h, Math.max(node.y, value));
+  } else if ((current.side === "top" || current.side === "bottom") && !horizontal) {
+    x = Math.min(node.x + node.w, Math.max(node.x, value));
+  }
+  return nearestT(node, x, y);
+}
+
+function simplify(points) {
+  const kept = [points[0]];
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const start = kept[kept.length - 1];
+    const corner = points[index];
+    const end = points[index + 1];
+    const span = Math.hypot(end.x - start.x, end.y - start.y) || 1;
+    const off = Math.abs((end.x - start.x) * (start.y - corner.y) - (start.x - corner.x) * (end.y - start.y)) / span;
+    if (off > 1.5) kept.push(corner);
+  }
+  const last = points[points.length - 1];
+  const prev = kept[kept.length - 1];
+  if (!prev || Math.hypot(last.x - prev.x, last.y - prev.y) > 0.5) kept.push(last);
+  return kept;
+}
+
+function pointsOf(edge) {
+  const from = nodeById(edge.from);
+  const to = nodeById(edge.to);
+  if (!from || !to) return [];
+  if (typeof edge.fromT !== "number") edge.fromT = defaultT(from, to);
+  if (typeof edge.toT !== "number") edge.toT = defaultT(to, from);
+  const pinned = hasPins(from);
+  let start = pinned ? pinPoint(from, edge.fromPin || "else") : perimeterPoint(from, edge.fromT);
+  let end = perimeterPoint(to, edge.toT);
+  if (!edge.shaped && !pinned) {
+    const startFlat = start.side === "left" || start.side === "right";
+    const endFlat = end.side === "left" || end.side === "right";
+    if (startFlat && endFlat && Math.abs(start.y - end.y) < 16) {
+      const y = (start.y + end.y) / 2;
+      edge.fromT = nearestT(from, start.x, y);
+      edge.toT = nearestT(to, end.x, y);
+    } else if (!startFlat && !endFlat && Math.abs(start.x - end.x) < 16) {
+      const x = (start.x + end.x) / 2;
+      edge.fromT = nearestT(from, x, start.y);
+      edge.toT = nearestT(to, x, end.y);
+    }
+    start = perimeterPoint(from, edge.fromT);
+    end = perimeterPoint(to, edge.toT);
+  } else if (!edge.shaped && pinned && (end.side === "left" || end.side === "right") && Math.abs(start.y - end.y) < 16) {
+    edge.toT = nearestT(to, end.x, start.y);
+    end = perimeterPoint(to, edge.toT);
+  }
+  const elbows = edge.shaped && edge.elbows ? stick(start, end, edge.elbows) : autoElbows(start, end);
+  const points = simplify([start, ...elbows, end]);
+  const ortho = points.every((item, index) => index === 0 || Math.abs(item.x - points[index - 1].x) < 0.8 || Math.abs(item.y - points[index - 1].y) < 0.8);
+  if (edge.shaped && !ortho) {
+    edge.shaped = false;
+    edge.elbows = null;
+    return pointsOf(edge);
+  }
+  if (edge.shaped) edge.elbows = elbows;
+  return points;
+}
+
+function dragEnd(edge, which, x, y) {
+  const node = nodeById(which === "from" ? edge.from : edge.to);
+  if (which === "from" && hasPins(node)) {
+    edge.fromPin = nearestPin(node, y);
+    return;
+  }
+  edge[which === "from" ? "fromT" : "toT"] = nearestT(node, x, y);
+}
+
+function dragSegment(edge, seg, x, y) {
+  const from = nodeById(edge.from);
+  const to = nodeById(edge.to);
+  const pts = pointsOf(edge).map((item) => ({ x: item.x, y: item.y }));
+  const left = pts[seg];
+  const right = pts[seg + 1];
+  if (!left || !right) return;
+  const horizontal = Math.abs(left.y - right.y) <= Math.abs(left.x - right.x);
+  if (pts.length === 2) {
+    if (!(hasPins(from) && edge.fromPin)) edge.fromT = slidePort(from, edge.fromT, horizontal, horizontal ? y : x);
+    edge.toT = slidePort(to, edge.toT, horizontal, horizontal ? y : x);
+    edge.shaped = false;
+    edge.elbows = null;
+    return;
+  }
+  if (seg === 0 && !(hasPins(from) && edge.fromPin)) edge.fromT = slidePort(from, edge.fromT, horizontal, horizontal ? y : x);
+  if (seg + 1 === pts.length - 1) edge.toT = slidePort(to, edge.toT, horizontal, horizontal ? y : x);
+  const start = perimeterPoint(from, edge.fromT);
+  const end = perimeterPoint(to, edge.toT);
+  if (horizontal) { left.y = y; right.y = y; }
+  else { left.x = x; right.x = x; }
+  if (seg === 0) {
+    left.x = start.x;
+    left.y = start.y;
+    if (horizontal) right.y = start.y;
+    else right.x = start.x;
+  }
+  if (seg + 1 === pts.length - 1) {
+    right.x = end.x;
+    right.y = end.y;
+    if (horizontal) left.y = end.y;
+    else left.x = end.x;
+  }
+  edge.shaped = true;
+  edge.elbows = pts.slice(1, -1);
+}
+
+function track(onMove) {
+  const move = (ev) => {
+    if ((ev.buttons & 1) === 0) { up(); return; }
+    onMove(ev);
+  };
+  const up = () => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    save();
+    paint();
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
 }
 
 function lineOf(points) {
@@ -325,30 +932,87 @@ function delayText(seconds) {
   return `${value} с`;
 }
 
+function chipText(edge) {
+  const time = delayText(edge.delay);
+  if (edge.mode !== "unless" || !edge.cancel) return time;
+  const node = nodeById(edge.cancel);
+  return `${time}, если не «${node ? titleOf(node) : "карточка"}»`;
+}
+
+function midAlong(points) {
+  const lengths = [];
+  let total = 0;
+  for (let index = 1; index < points.length; index += 1) {
+    const length = Math.abs(points[index].x - points[index - 1].x) + Math.abs(points[index].y - points[index - 1].y);
+    lengths.push(length);
+    total += length;
+  }
+  let left = total / 2;
+  for (let index = 1; index < points.length; index += 1) {
+    if (lengths[index - 1] >= left) {
+      const mix = lengths[index - 1] ? left / lengths[index - 1] : 0;
+      return {
+        x: points[index - 1].x + (points[index].x - points[index - 1].x) * mix,
+        y: points[index - 1].y + (points[index].y - points[index - 1].y) * mix
+      };
+    }
+    left -= lengths[index - 1];
+  }
+  return points[points.length - 1];
+}
+
+function nearestSegment(points, x, y) {
+  let best = 0;
+  let bestD = Infinity;
+  for (let index = 1; index < points.length; index += 1) {
+    const start = points[index - 1];
+    const end = points[index];
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    let u = ((x - start.x) * dx + (y - start.y) * dy) / (dx * dx + dy * dy || 1);
+    u = Math.min(1, Math.max(0, u));
+    const px = start.x + dx * u;
+    const py = start.y + dy * u;
+    const dist = (px - x) ** 2 + (py - y) ** 2;
+    if (dist < bestD) { bestD = dist; best = index - 1; }
+  }
+  return best;
+}
+
 function paintWires() {
-  const width = board.scrollWidth;
-  wires.setAttribute("viewBox", `0 0 ${width} 780`);
-  wires.setAttribute("width", String(width));
-  wires.setAttribute("height", "780");
+  const width = Math.max(board.scrollWidth, board.clientWidth);
+  const height = laneLayout().total;
+  wires.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  wires.style.width = `${width}px`;
+  wires.style.height = `${height}px`;
   wires.replaceChildren();
   chips.replaceChildren();
+  handles.replaceChildren();
   const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
   defs.innerHTML = `<marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1b2a4a"></path></marker>`;
   wires.appendChild(defs);
   state.edges.forEach((edge) => {
-    const from = nodeById(edge.from);
-    const to = nodeById(edge.to);
-    if (!from || !to) return;
-    const points = route(from, to);
+    const points = pointsOf(edge);
+    if (points.length < 2) return;
     const drawn = lineOf(points);
     const picked = selected && selected.kind === "edge" && selected.id === edge.id;
     const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
     hit.setAttribute("d", drawn);
     hit.classList.add("hit");
     hit.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
       event.stopPropagation();
+      const origin = point(event);
+      const seg = nearestSegment(points, origin.x, origin.y);
       selected = { kind: "edge", id: edge.id };
-      paint();
+      let moved = false;
+      track((ev) => {
+        const now = point(ev);
+        if (!moved && Math.hypot(now.x - origin.x, now.y - origin.y) < 4) return;
+        moved = true;
+        dragSegment(edge, seg, now.x, now.y);
+        paintWires();
+      });
     });
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", drawn);
@@ -356,15 +1020,13 @@ function paintWires() {
     path.style.pointerEvents = "none";
     if (picked) path.classList.add("pick");
     wires.append(hit, path);
-    const spot = points.slice(1).reduce((best, point, index) => {
-      const prev = points[index];
-      const length = Math.abs(point.x - prev.x) + Math.abs(point.y - prev.y);
-      return length > best.length ? { length, x: (point.x + prev.x) / 2, y: (point.y + prev.y) / 2 } : best;
-    }, { length: 0, x: points[0].x, y: points[0].y });
+    const spot = midAlong(points);
+    const target = nodeById(edge.to);
+    if (!(target && target.kind === "action")) {
     const chip = document.createElement("button");
     chip.type = "button";
-    chip.className = `delay${picked ? " pick" : ""}`;
-    chip.textContent = delayText(edge.delay);
+    chip.className = `delay${edge.mode === "unless" && edge.cancel ? " unless" : ""}${picked ? " pick" : ""}`;
+    chip.textContent = chipText(edge);
     chip.style.left = `${spot.x}px`;
     chip.style.top = `${spot.y}px`;
     chip.addEventListener("pointerdown", (event) => {
@@ -373,12 +1035,59 @@ function paintWires() {
       paint();
     });
     chips.appendChild(chip);
+    }
+    if (!picked) return;
+    points.forEach((spotPoint, index) => {
+      if (index !== 0 && index !== points.length - 1) return;
+      const handle = document.createElement("div");
+      handle.className = "handle end";
+      handle.style.left = `${spotPoint.x}px`;
+      handle.style.top = `${spotPoint.y}px`;
+      handle.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        event.stopPropagation();
+        track((ev) => {
+          const now = point(ev);
+          dragEnd(edge, index === 0 ? "from" : "to", now.x, now.y);
+          paintWires();
+        });
+      });
+      handles.appendChild(handle);
+    });
+    for (let index = 1; index < points.length; index += 1) {
+      const start = points[index - 1];
+      const end = points[index];
+      const length = Math.abs(end.x - start.x) + Math.abs(end.y - start.y);
+      if (length < 28) continue;
+      const horizontal = Math.abs(start.y - end.y) <= Math.abs(start.x - end.x);
+      let mix = 0.5;
+      const chipAt = midAlong(points);
+      const midX = start.x + (end.x - start.x) * mix;
+      const midY = start.y + (end.y - start.y) * mix;
+      if (Math.hypot(midX - chipAt.x, midY - chipAt.y) < 18) mix = 0.3;
+      const handle = document.createElement("div");
+      handle.className = `handle seg ${horizontal ? "h" : "v"}`;
+      handle.style.left = `${start.x + (end.x - start.x) * mix}px`;
+      handle.style.top = `${start.y + (end.y - start.y) * mix}px`;
+      handle.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0) return;
+        event.stopPropagation();
+        track((ev) => {
+          const now = point(ev);
+          dragSegment(edge, index - 1, now.x, now.y);
+          paintWires();
+        });
+      });
+      handles.appendChild(handle);
+    }
   });
   if (!drag) return;
   const from = nodeById(drag.fromId);
   if (!from) return;
+  const start = drag.fromPin && hasPins(from) ? pinPoint(from, drag.fromPin) : perimeterPoint(from, nearestT(from, drag.x, drag.y));
+  const end = { x: drag.x, y: drag.y, side: facingSide({ x: drag.x, y: drag.y, w: 1, h: 1 }, from) };
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", lineOf(route(from, { x: drag.x, y: drag.y, w: 0, h: 0 })));
+  path.setAttribute("d", lineOf(simplify([start, ...autoElbows(start, end), end])));
   path.setAttribute("stroke-dasharray", "5 4");
   path.style.pointerEvents = "none";
   wires.appendChild(path);
@@ -402,14 +1111,20 @@ function selectPeople(value, allowEmpty) {
 function paintSide() {
   side.replaceChildren();
   if (!selected) {
-    side.append(Object.assign(document.createElement("h2"), { textContent: "Пока ничего не выбрано" }), Object.assign(document.createElement("p"), { textContent: "Карточку двигают за середину. Стрелку тянут с контура. На стрелке задаётся, через сколько секунд сработает следующий шаг." }));
+    side.append(Object.assign(document.createElement("h2"), { textContent: "Пока ничего не выбрано" }), Object.assign(document.createElement("p"), { textContent: "Карточку двигают за середину. Стрелку тянут с контура. У выбранной стрелки синяя точка двигает прямой участок, белая — конец по своей карточке." }));
     return;
   }
   if (selected.kind === "edge") {
     const edge = state.edges.find((item) => item.id === selected.id);
     side.append(Object.assign(document.createElement("h2"), { textContent: "Связь" }));
     if (!edge) return;
-    side.append(Object.assign(document.createElement("p"), { textContent: `${titleOf(nodeById(edge.from))} → ${titleOf(nodeById(edge.to))}` }));
+    const fromNode = nodeById(edge.from);
+    const pinName = hasPins(fromNode) ? (pinList(fromNode).find((pin) => pin.id === (edge.fromPin || "else")) || {}).name : "";
+    side.append(Object.assign(document.createElement("p"), { textContent: `${titleOf(fromNode)}${pinName ? " · " + pinName : ""} → ${titleOf(nodeById(edge.to))}` }));
+    const target = nodeById(edge.to);
+    if (target && target.kind === "action") {
+      side.append(Object.assign(document.createElement("p"), { textContent: "К действию стрелка приходит сразу. Время здесь не задаётся: игрок может сделать действие, как только до него дошла схема." }));
+    } else {
     const delay = Object.assign(document.createElement("input"), { type: "number", min: "0", step: "1", value: String(edge.delay || 0) });
     delay.addEventListener("input", () => {
       edge.delay = Math.max(0, Math.round(Number(delay.value) || 0));
@@ -417,13 +1132,43 @@ function paintSide() {
       paintWires();
     });
     side.appendChild(field("Через, секунд", delay));
-    side.append(Object.assign(document.createElement("p"), { textContent: "0 — следующий шаг сразу. Иначе событие ждёт это игровое время после предыдущего." }));
+    const modes = document.createElement("div");
+    modes.className = "vpn";
+    [["after", "После шага"], ["unless", "Если не случилось"]].forEach(([id, title]) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: title });
+      button.className = (edge.mode === "unless" ? "unless" : "after") === id ? "on" : "ghost";
+      button.addEventListener("click", () => {
+        edge.mode = id === "unless" ? "unless" : "";
+        if (edge.mode !== "unless") edge.cancel = "";
+        save();
+        paint();
+      });
+      modes.appendChild(button);
+    });
+    side.appendChild(field("Когда идти дальше", modes));
+    if (edge.mode === "unless") {
+      const slot = document.createElement("div");
+      slot.className = "drop";
+      const cancel = nodeById(edge.cancel);
+      if (cancel) {
+        slot.append(Object.assign(document.createElement("b"), { textContent: titleOf(cancel) }), Object.assign(document.createElement("small"), { textContent: detailOf(cancel) }));
+        const clear = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Убрать" });
+        clear.addEventListener("click", () => { edge.cancel = ""; save(); paint(); });
+        slot.appendChild(clear);
+      } else slot.textContent = "Перетащите сюда действие или событие со схемы";
+      side.appendChild(field("Отменяет стрелку", slot));
+      side.append(Object.assign(document.createElement("p"), { textContent: "Срок считается от начала стрелки. Если эта карточка успела сработать, дальше по стрелке ничего не идёт." }));
+    } else {
+      side.append(Object.assign(document.createElement("p"), { textContent: "0 — следующий шаг сразу. Иначе он ждёт это игровое время после предыдущего." }));
+    }
+    }
     const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить связь" });
     remove.addEventListener("click", () => removeEdge(edge.id));
     side.appendChild(remove);
     return;
   }
   if (selected.kind === "person") return paintPerson(selected.id);
+  if (selected.kind === "setup") return paintSetup();
   const node = nodeById(selected.id);
   if (!node) return;
   side.append(Object.assign(document.createElement("h2"), { textContent: node.kind === "action" ? "Действие" : node.kind === "event" ? "Событие" : node.type === "and" ? "Логическое И" : "Логическое Или" }));
@@ -438,34 +1183,142 @@ function paintSide() {
 }
 
 function paintAction(node) {
-  const type = document.createElement("select");
-  [["vpn", "VPN"], ["mail", "Почта"], ["message", "Сообщение"]].forEach(([id, title]) => type.appendChild(new Option(title, id)));
-  type.value = node.type;
-  type.addEventListener("change", () => { node.type = type.value; save(); paint(); });
-  side.appendChild(field("Тип", type));
-  if (node.type === "vpn") {
+  if ((node.variants || []).length) {
+    paintVariants(node);
+    return;
+  }
+  side.append(Object.assign(document.createElement("p"), { textContent: "Можно отметить несколько типов сразу. Действие сработает, если игрок сделал любой из них." }));
+  paintKinds(side, node);
+  paintCredits(side, node, "doneTasks");
+  const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Добавить вариант" });
+  add.addEventListener("click", () => addVariant(node));
+  side.appendChild(add);
+}
+
+function paintKinds(parent, owner) {
+  const parts = storedParts(owner);
+  const kinds = document.createElement("div");
+  kinds.className = "kinds";
+  ACTION_KINDS.forEach(([id, title]) => {
+    const label = document.createElement("label");
+    label.className = "check";
+    const box = Object.assign(document.createElement("input"), { type: "checkbox" });
+    box.checked = parts.some((part) => part.type === id);
+    box.addEventListener("change", () => {
+      const list = storedParts(owner);
+      if (box.checked) list.push(blankPart(id));
+      else owner.parts = list.filter((part) => part.type !== id);
+      save();
+      paint();
+    });
+    label.append(box, document.createTextNode(title));
+    kinds.appendChild(label);
+  });
+  parent.appendChild(kinds);
+  if (!parts.length) parent.append(Object.assign(document.createElement("p"), { textContent: "Отметьте хотя бы один тип." }));
+  parts.forEach((part) => parent.appendChild(partFields(part)));
+}
+
+function partFields(part) {
+  const box = document.createElement("div");
+  box.className = "part";
+  box.append(Object.assign(document.createElement("b"), { textContent: (ACTION_KINDS.find((item) => item[0] === part.type) || ["", part.type])[1] }));
+  if (part.type === "vpn") {
     const row = document.createElement("div");
     row.className = "vpn";
     ["true", "false"].forEach((value) => {
       const button = Object.assign(document.createElement("button"), { type: "button", textContent: value === "true" ? "Включён" : "Выключен" });
-      button.className = String(node.vpnOn) === value ? "on" : "ghost";
-      button.addEventListener("click", () => { node.vpnOn = value === "true"; save(); paint(); });
+      button.className = String(part.vpnOn !== false) === value ? "on" : "ghost";
+      button.addEventListener("click", () => { part.vpnOn = value === "true"; save(); paint(); });
       row.appendChild(button);
     });
-    side.appendChild(field("Флаг", row));
-    return;
+    box.appendChild(field("Флаг", row));
+    return box;
   }
-  const to = selectPeople(node.to, false);
-  to.addEventListener("change", () => { node.to = to.value; save(); paint(); });
-  side.appendChild(field("Кому", to));
-  if (node.type === "mail") {
-    const cc = selectPeople(node.cc, true);
-    cc.addEventListener("change", () => { node.cc = cc.value; save(); });
-    side.appendChild(field("Копия", cc));
+  if (part.type === "pc" || part.type === "portal") {
+    const list = part.type === "pc" ? PC_ACTS : PORTAL_ACTS;
+    if (!list.some((item) => item[0] === part.act)) part.act = list[0][0];
+    const act = document.createElement("select");
+    list.forEach(([id, title]) => act.appendChild(new Option(title, id)));
+    act.value = part.act;
+    act.addEventListener("change", () => { part.act = act.value; save(); paint(); });
+    box.appendChild(field("Действие", act));
+    return box;
   }
-  const summary = Object.assign(document.createElement("textarea"), { value: node.summary || "" });
-  summary.addEventListener("input", () => { node.summary = summary.value; save(); paintCardsOnly(); });
-  side.appendChild(field("Краткое содержание", summary));
+  const to = selectPeople(part.to, false);
+  to.addEventListener("change", () => { part.to = to.value; save(); paint(); });
+  box.appendChild(field("Кому", to));
+  if (part.type !== "message") {
+    const cc = selectPeople(part.cc, true);
+    cc.addEventListener("change", () => { part.cc = cc.value; save(); });
+    box.appendChild(field("Копия", cc));
+    const subject = Object.assign(document.createElement("input"), { value: part.subject || "" });
+    subject.addEventListener("input", () => { part.subject = subject.value; save(); paintCardsOnly(); });
+    box.appendChild(field("Тема", subject));
+  }
+  const about = Object.assign(document.createElement("textarea"), { value: part.summary || "" });
+  about.addEventListener("input", () => { part.summary = about.value; save(); });
+  box.appendChild(field("Примерное содержание", about));
+  return box;
+}
+
+function addVariant(node) {
+  node.variants = node.variants || [];
+  const carried = !node.variants.length;
+  const variant = {
+    id: uid("v"),
+    name: "",
+    parts: (carried ? storedParts(node) : [blankPart("mail")]).map((part) => Object.assign({}, part))
+  };
+  node.variants.push(variant);
+  if (carried) {
+    state.edges.forEach((edge) => {
+      if (edge.from === node.id && !edge.fromPin) edge.fromPin = variant.id;
+    });
+  }
+  save();
+  paint();
+}
+
+function paintVariants(node) {
+  const note = needsElse(node)
+    ? "Каждый блок — отдельный выход, название видно на кружке. «Иначе» появляется, если среди типов есть письмо или сообщение: туда уходит текст, который подошёл по адресату, но не по содержанию."
+    : "Каждый блок — отдельный выход, название видно на кружке. Срабатывает тот выход, который совпал с тем, что сделал игрок.";
+  side.append(Object.assign(document.createElement("p"), { textContent: note }));
+  node.variants.forEach((variant, index) => {
+    const box = document.createElement("div");
+    box.className = "exit";
+    box.appendChild(Object.assign(document.createElement("b"), { textContent: `Выход ${index + 1}` }));
+    const name = Object.assign(document.createElement("input"), { value: variant.name || "", placeholder: "Название на кружке" });
+    name.addEventListener("input", () => { variant.name = name.value; save(); paintCardsOnly(); });
+    box.appendChild(field("Название выхода", name));
+    paintKinds(box, variant);
+    paintCredits(box, variant, "doneTasks");
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Убрать вариант" });
+    remove.addEventListener("click", () => {
+      const id = variant.id;
+      node.variants.splice(index, 1);
+      state.edges.forEach((edge) => {
+        if (edge.from !== node.id) return;
+        if (!node.variants.length) edge.fromPin = "";
+        else if (edge.fromPin === id) edge.fromPin = "else";
+      });
+      save();
+      paint();
+    });
+    box.appendChild(remove);
+    side.appendChild(box);
+  });
+  if (needsElse(node)) {
+    const box = document.createElement("div");
+    box.className = "exit";
+    box.appendChild(Object.assign(document.createElement("b"), { textContent: "Иначе" }));
+    paintCredits(box, node, "elseTasks");
+    side.appendChild(box);
+  }
+  const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Добавить вариант" });
+  add.addEventListener("click", () => addVariant(node));
+  side.appendChild(add);
 }
 
 function paintEvent(node) {
@@ -480,9 +1333,15 @@ function paintEvent(node) {
   const cc = selectPeople(node.cc, true);
   cc.addEventListener("change", () => { node.cc = cc.value; save(); });
   side.appendChild(field("Копия", cc));
+  if (node.type !== "message") {
+    const subject = Object.assign(document.createElement("input"), { value: node.subject || "" });
+    subject.addEventListener("input", () => { node.subject = subject.value; save(); paintCardsOnly(); });
+    side.appendChild(field("Тема", subject));
+  }
   const text = Object.assign(document.createElement("textarea"), { value: node.text || "" });
   text.addEventListener("input", () => { node.text = text.value; save(); paintCardsOnly(); });
   side.appendChild(field("Текст", text));
+  side.append(Object.assign(document.createElement("p"), { textContent: "В теме и тексте можно писать {Имя}, {Фамилия}, {логин} и {текущий пароль}. Подставятся имя, фамилия, логин и пароль портала на этот момент." }));
   const files = document.createElement("div");
   files.className = "files";
   (node.files || []).forEach((name, index) => {
@@ -507,6 +1366,58 @@ function paintEvent(node) {
   });
   row.append(name, add);
   side.appendChild(field("Вложения", row));
+  paintEventTasks(node);
+}
+
+function paintEventTasks(node) {
+  node.tasks = node.tasks || [];
+  side.append(Object.assign(document.createElement("p"), { textContent: "Когда событие случится, задачи появятся во вкладке «Задачи» на портале и в виджете на столе. Обязательные нужно закрыть, чтобы стала доступна кнопка «Завершить дела»." }));
+  node.tasks.forEach((task, index) => {
+    const box = document.createElement("div");
+    box.className = "exit";
+    const title = Object.assign(document.createElement("input"), { value: task.title || "", placeholder: "Короткое название" });
+    title.addEventListener("input", () => { task.title = title.value; save(); paintCardsOnly(); });
+    box.appendChild(field("Название", title));
+    const text = Object.assign(document.createElement("textarea"), { value: task.text || "" });
+    text.addEventListener("input", () => { task.text = text.value; save(); });
+    box.appendChild(field("Описание", text));
+    const required = document.createElement("label");
+    required.className = "check";
+    const flag = Object.assign(document.createElement("input"), { type: "checkbox" });
+    flag.checked = !!task.required;
+    flag.addEventListener("change", () => { task.required = flag.checked; save(); });
+    required.append(flag, document.createTextNode("Обязательная"));
+    box.appendChild(required);
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Убрать задачу" });
+    remove.addEventListener("click", () => {
+      node.tasks.splice(index, 1);
+      forgetTask(task.id);
+      save();
+      paint();
+    });
+    box.appendChild(remove);
+    side.appendChild(box);
+  });
+  const add = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Добавить задачу в журнал" });
+  add.addEventListener("click", () => {
+    node.tasks.push({ id: uid("t"), title: "", text: "" });
+    save();
+    paintSide();
+  });
+  side.appendChild(add);
+}
+
+function paintSetup() {
+  const settings = state.settings;
+  side.append(Object.assign(document.createElement("h2"), { textContent: "Параметры уровня" }));
+  side.append(Object.assign(document.createElement("p"), { textContent: "Код и пароль общие для всего прогона. Игрок вводит их сам: код в приложении VPN, пароль при входе на портал." }));
+  const vpn = Object.assign(document.createElement("input"), { value: settings.vpnCode || "" });
+  vpn.addEventListener("input", () => { settings.vpnCode = vpn.value.trim(); save(); });
+  side.appendChild(field("Код VPN", vpn));
+  const password = Object.assign(document.createElement("input"), { value: settings.portalPassword || "" });
+  password.addEventListener("input", () => { settings.portalPassword = password.value; save(); });
+  side.appendChild(field("Пароль портала", password));
+  side.append(Object.assign(document.createElement("p"), { textContent: "Имя и фамилия заранее неизвестны. В тексте события пишите {Имя}, {Фамилия}, {логин} и {текущий пароль}. Логин — первая буква имени, точка и фамилия, транслитом. {текущий пароль} — пароль из этого поля, а после смены уже новый." }));
 }
 
 function paintCardsOnly() {
@@ -514,7 +1425,14 @@ function paintCardsOnly() {
     const card = nodesEl.querySelector(`[data-id="${node.id}"]`);
     if (!card || node.kind === "gate") return;
     card.querySelector("strong").textContent = titleOf(node);
-    card.querySelector("small").textContent = detailOf(node);
+    const detail = detailOf(node);
+    const small = card.querySelector("small");
+    small.textContent = detail;
+    small.hidden = !detail;
+    pinList(node).forEach((pin) => {
+      const label = card.querySelector(`[data-pin="${pin.id}"] span`);
+      if (label) label.textContent = pin.id === "else" ? "Иначе" : variantTitle(pin);
+    });
   });
 }
 
@@ -556,8 +1474,11 @@ function paintPerson(id) {
 }
 
 function removeNode(id) {
-  state.nodes = state.nodes.filter((node) => node.id !== id);
+  const node = nodeById(id);
+  if (node && node.kind === "event") (node.tasks || []).forEach((task) => forgetTask(task.id));
+  state.nodes = state.nodes.filter((item) => item.id !== id);
   state.edges = state.edges.filter((edge) => edge.from !== id && edge.to !== id);
+  state.edges.forEach((edge) => { if (edge.cancel === id) edge.cancel = ""; });
   selected = null;
   save();
   paint();
@@ -575,6 +1496,14 @@ document.getElementById("addEvent").addEventListener("click", () => addNode("eve
 document.getElementById("addAnd").addEventListener("click", () => addNode("gate", { type: "and" }));
 document.getElementById("addOr").addEventListener("click", () => addNode("gate", { type: "or" }));
 document.getElementById("addPerson").addEventListener("click", () => { selected = { kind: "person", id: "" }; paintSide(); });
+document.getElementById("setup").addEventListener("click", () => { selected = { kind: "setup" }; paintSide(); });
+document.getElementById("saveLevel").addEventListener("click", saveLevel);
+const openedLevel = readLevels().find((item) => item.id === levelId);
+if (openedLevel) document.getElementById("levelName").value = openedLevel.name;
+document.getElementById("tryLevel").addEventListener("click", () => {
+  save();
+  window.open("/play/?fresh=1&b=13", "nord-play");
+});
 board.addEventListener("pointerdown", () => { selected = null; paint(); });
 paint();
 </script>

@@ -1,4 +1,4 @@
-const KEY = window.NORD_STAGE === "1" ? "nord-stage-1b" : "nord-desktop-v2";
+const KEY = window.NORD_PLAY ? "nord-play" : window.NORD_STAGE === "1" ? "nord-stage-1b" : "nord-desktop-v2";
 
 const ROLES = [
   ["finance", "Провожу платежи и работаю со счетами"],

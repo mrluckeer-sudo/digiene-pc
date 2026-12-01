@@ -95,7 +95,7 @@
   function screenTeaser(card) {
     if (stage) {
       card.append(
-        el("p", "ob-kicker", "Уровень 1 · Первое утро"),
+        el("p", "ob-kicker", window.NORD_PLAY ? "Пробный прогон" : "Уровень 1 · Первое утро"),
         el("h1", "", "Твой рабочий день"),
         el("p", "", "Имя, фамилия и аватар. Дальше компьютер включится сам."),
         button("Получить рабочее место", () => { step = 1; draw(); })
@@ -172,7 +172,7 @@
     card.append(
       el("p", "ob-kicker", "НОРД"),
       el("h1", "", `${who}, добро пожаловать`),
-      button("К рабочему столу", complete)
+      button(window.NORD_PLAY ? "Перейти к рабочему столу" : "К рабочему столу", complete)
     );
   }
 

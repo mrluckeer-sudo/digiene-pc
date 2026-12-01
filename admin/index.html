@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Уровни</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;650;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #1b2a4a; --line: #d9d3c7; --paper: #f4f1ea; --teal: #2bb8c8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: Manrope, sans-serif; }
+  main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 48px; }
+  h1 { margin: 0 0 8px; font-size: 32px; letter-spacing: -.04em; }
+  p.lead { margin: 0 0 20px; color: #4d5b73; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+  a.btn, button { border: 0; background: var(--ink); color: white; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+  button.ghost { background: #efeae1; color: var(--ink); }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  li { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: white; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  li div { display: grid; gap: 4px; }
+  li b { font-size: 16px; }
+  li small { color: #4d5b73; }
+  .empty { padding: 18px; background: white; border: 1px dashed var(--line); border-radius: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Уровни</h1>
+  <p class="lead">Сохранённая схема открывается с теми же карточками, связями и координатами.</p>
+  <div class="row">
+    <a class="btn" href="/admin/stage-construct/?new=1">Новый уровень</a>
+    <a class="btn" href="/admin/stage-construct/" style="background:#efeae1;color:#1b2a4a">Черновик</a>
+  </div>
+  <ul id="list"></ul>
+</main>
+<script>
+const LEVELS_KEY = "nord-levels-v1";
+
+function readLevels() {
+  try {
+    const list = JSON.parse(localStorage.getItem(LEVELS_KEY) || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function writeLevels(list) {
+  localStorage.setItem(LEVELS_KEY, JSON.stringify(list));
+}
+
+function stamp(value) {
+  return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+}
+
+function paint() {
+  const list = readLevels().slice().sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  const root = document.getElementById("list");
+  root.replaceChildren();
+  if (!list.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "Пока нет сохранённых уровней. Сохранение делается в конструкторе кнопкой «Сохранить».";
+    root.appendChild(empty);
+    return;
+  }
+  list.forEach((level) => {
+    const diagram = level.diagram || {};
+    const nodes = Array.isArray(diagram.nodes) ? diagram.nodes.length : 0;
+    const edges = Array.isArray(diagram.edges) ? diagram.edges.length : 0;
+    const item = document.createElement("li");
+    const text = document.createElement("div");
+    const title = document.createElement("b");
+    title.textContent = level.name || "Без названия";
+    const meta = document.createElement("small");
+    meta.textContent = `${stamp(level.savedAt || Date.now())} · карточек ${nodes} · связей ${edges}`;
+    text.append(title, meta);
+    const actions = document.createElement("div");
+    actions.className = "row";
+    actions.style.margin = "0";
+    const open = document.createElement("a");
+    open.className = "btn";
+    open.href = `/admin/stage-construct/?level=${encodeURIComponent(level.id)}`;
+    open.textContent = "Открыть";
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "ghost";
+    remove.textContent = "Удалить";
+    remove.addEventListener("click", () => {
+      if (!window.confirm(`Удалить уровень «${level.name || "Без названия"}»?`)) return;
+      writeLevels(readLevels().filter((entry) => entry.id !== level.id));
+      paint();
+    });
+    actions.append(open, remove);
+    item.append(text, actions);
+    root.appendChild(item);
+  });
+}
+
+paint();
+</script>
+</body>
+</html>

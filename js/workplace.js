@@ -106,7 +106,7 @@
     else Object.keys(seed).forEach((id) => {
       if (!state.nodes[id]) state.nodes[id] = seed[id];
     });
-    if (!state.letters) state.letters = seedLetters();
+    if (!state.letters) state.letters = window.NORD_PLAY ? [] : seedLetters();
     if (!state.iconPos) state.iconPos = {};
     if (!state.mailUi) state.mailUi = { folder: "inbox", letter: "director", mode: "read", view: "mail", compose: null };
     if (!state.cwd) state.cwd = "docs";
@@ -133,7 +133,7 @@
     if (!state.softReqs) state.softReqs = [];
     if (!state.vpn) state.vpn = { code: "", on: false };
     state.vpn.phase = "";
-    if (String(state.vpn.code || "").trim() !== VPN_INVITE) {
+    if (String(state.vpn.code || "").trim() !== vpnInvite()) {
       state.vpn.code = "";
       state.vpn.on = false;
     }
@@ -148,6 +148,7 @@
         CONTACTS.push({ dept: "IT", name: "Поддержка IT", email: "it-support@nord.example", avatar: "assets/people/man_4.png" });
       }
       DM_PEOPLE.ilya = { name: "Илья Фомин", role: "IT", city: "—", avatar: "" };
+      if (window.NORD_PLAY && Stage1.install) Stage1.install(DM_PEOPLE, DM_EMAIL, CONTACTS);
       Stage1.prepare();
     }
     renderDesk();
@@ -1111,6 +1112,14 @@
 
   const VPN_INVITE = "NORD-VPN-19";
 
+  function vpnInvite() {
+    if (window.NORD_PLAY && window.Stage1 && typeof Stage1.vpnCode === "function") {
+      const code = String(Stage1.vpnCode() || "").trim();
+      if (code) return code;
+    }
+    return VPN_INVITE;
+  }
+
   function openChat(id) {
     if (id !== state.chatOpen) captureComposer();
     state.chatOpen = id;
@@ -1551,7 +1560,7 @@
 
   function paintVpn(body) {
     const vpn = state.vpn;
-    const hasCode = String(vpn.code || "").trim() === VPN_INVITE;
+    const hasCode = String(vpn.code || "").trim() === vpnInvite();
     const phase = vpn.phase || "";
     const shell = el("div", "vpn");
     const power = el("button", `vpn-power${vpn.on ? " on" : ""}${phase ? " busy" : ""}`);
@@ -1614,7 +1623,7 @@
           vpn.on = false;
           vpn.error = "";
           vpn.editing = false;
-        } else if (next !== VPN_INVITE) {
+        } else if (next !== vpnInvite()) {
           vpn.error = "Данный код не существует или уже был использован";
           vpn.editing = true;
         } else {
@@ -1647,7 +1656,7 @@
     shell.appendChild(card);
     body.appendChild(shell);
     if (vpnCoachStep() === "app") vpnCoachDone("app");
-    if (vpnCoachStep() === "paste" && vpn.code === VPN_INVITE) vpnCoachDone("paste");
+    if (vpnCoachStep() === "paste" && vpn.code === vpnInvite()) vpnCoachDone("paste");
     if (vpnCoachStep() === "power" && vpn.on) vpnCoachDone("power");
   }
 
@@ -2108,7 +2117,7 @@
     if (window.NORD_STAGE === "1" && !(state.stage && state.stage.vpnSent)) return;
     state.guides = state.guides || {};
     const vpn = state.vpn || {};
-    if (vpn.code === VPN_INVITE && vpn.on) {
+    if (vpn.code === vpnInvite() && vpn.on) {
       state.guides.vpnSetup = "done";
       state.guides.vpnInvited = true;
       return;
