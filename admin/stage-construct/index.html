@@ -14,13 +14,13 @@
   header { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--line); background: rgba(244,241,234,.96); }
   .header-main { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; }
   h1 { margin: 0 8px 0 0; font-size: 20px; letter-spacing: -.03em; }
-  button, input, select, textarea { font: inherit; }
-  header button, .side button { border: 0; background: var(--ink); color: white; border-radius: 999px; padding: 8px 12px; cursor: pointer; }
+  button, input, select, textarea, label { font: inherit; }
+  header button, header label.file, .side button { display: inline-flex; align-items: center; justify-content: center; height: 40px; margin: 0; border: 0; background: var(--ink); color: white; border-radius: 999px; padding: 0 14px; line-height: 1; font-weight: 700; cursor: pointer; }
   header a.back { color: var(--ink); font-weight: 800; text-decoration: none; }
-  header input.level-name { width: 220px; border: 1px solid var(--line); border-radius: 999px; padding: 8px 12px; background: white; }
-  header button.ghost, .side button.ghost { background: #efeae1; color: var(--ink); }
+  header input.level-name { width: 220px; height: 40px; margin: 0; border: 1px solid var(--line); border-radius: 999px; padding: 0 14px; background: white; font-weight: 650; }
+  header button.ghost, header label.file, .side button.ghost { background: #efeae1; color: var(--ink); }
   header button.on { background: var(--ink); color: white; }
-  #tryLevel { flex: none; background: var(--work); padding: 10px 18px; font-weight: 800; box-shadow: 0 8px 18px rgba(27,111,120,.22); }
+  #tryLevel { flex: none; height: 40px; background: var(--work); padding: 0 18px; font-weight: 800; box-shadow: 0 8px 18px rgba(27,111,120,.22); }
   .workspace { min-height: 0; display: grid; grid-template-columns: 212px minmax(0, 1fr); }
   .workspace.has-side { grid-template-columns: 212px minmax(0, 1fr) 320px; }
   .palette { border-right: 1px solid var(--line); background: white; padding: 16px 14px; display: flex; flex-direction: column; gap: 10px; }
@@ -117,6 +117,9 @@
     <a class="back" href="/admin/">Уровни</a>
     <input class="level-name" id="levelName" placeholder="Название уровня" autocomplete="off">
     <button type="button" id="saveLevel">Сохранить</button>
+    <button type="button" class="ghost" id="downloadLevel">Скачать</button>
+    <label class="file" for="uploadLevel">Загрузить</label>
+    <input id="uploadLevel" type="file" accept="application/json,.json" hidden>
     <button type="button" class="ghost" id="setup">Параметры</button>
   </div>
   <button type="button" id="tryLevel">Попробовать</button>
@@ -145,9 +148,12 @@
   </div>
   <aside class="side" id="side"></aside>
 </div>
+<script src="/admin/level-file.js"></script>
+<script src="/admin/levels/invoice-fraud.js"></script>
 <script>
 const KEY = "nord-construct-v1";
 const LEVELS_KEY = "nord-levels-v1";
+const HIDDEN_KEY = "nord-levels-hidden";
 const LANE_IDS = ["fraud", "work", "noise"];
 const LANE_MIN = 220;
 const board = document.getElementById("board");
@@ -174,13 +180,27 @@ let selected = null;
 let drag = null;
 let directoryEdit = null;
 
-function readLevels() {
+function hiddenIds() {
   try {
-    const list = JSON.parse(localStorage.getItem(LEVELS_KEY) || "[]");
+    const list = JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]");
     return Array.isArray(list) ? list : [];
   } catch (err) {
     return [];
   }
+}
+
+function readLevels() {
+  let list = [];
+  try {
+    const stored = JSON.parse(localStorage.getItem(LEVELS_KEY) || "[]");
+    list = Array.isArray(stored) ? stored : [];
+  } catch (err) { /* пустой каталог */ }
+  const hidden = hiddenIds();
+  (window.NORD_BUILTIN_LEVELS || []).forEach((level) => {
+    if (hidden.includes(level.id) || list.some((item) => item.id === level.id)) return;
+    list.unshift(JSON.parse(JSON.stringify(level)));
+  });
+  return list;
 }
 
 function writeLevels(list) {
@@ -1588,6 +1608,31 @@ document.getElementById("setup").addEventListener("click", () => {
   paint();
 });
 document.getElementById("saveLevel").addEventListener("click", saveLevel);
+document.getElementById("downloadLevel").addEventListener("click", () => {
+  const name = document.getElementById("levelName").value.trim() || "Без названия";
+  NordLevelFile.download(name, snapshot());
+});
+document.getElementById("uploadLevel").addEventListener("change", (event) => {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = NordLevelFile.parse(String(reader.result || ""));
+      levelId = "";
+      state = withSettings(JSON.parse(JSON.stringify(parsed.diagram)));
+      document.getElementById("levelName").value = parsed.name;
+      history.replaceState(null, "", location.pathname);
+      selected = null;
+      save();
+      paint();
+    } catch (err) {
+      window.alert(err && err.message ? err.message : "Файл не читается");
+    }
+  };
+  reader.readAsText(file);
+});
 const openedLevel = readLevels().find((item) => item.id === levelId);
 if (openedLevel) document.getElementById("levelName").value = openedLevel.name;
 document.getElementById("tryLevel").addEventListener("click", () => {

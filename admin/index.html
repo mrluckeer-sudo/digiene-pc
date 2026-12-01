@@ -14,8 +14,10 @@
   h1 { margin: 0 0 8px; font-size: 32px; letter-spacing: -.04em; }
   p.lead { margin: 0 0 20px; color: #4d5b73; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
-  a.btn, button { border: 0; background: var(--ink); color: white; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
-  button.ghost { background: #efeae1; color: var(--ink); }
+  a.btn, button, label.btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; margin: 0; border: 0; background: var(--ink); color: white; border-radius: 999px; padding: 0 14px; font: inherit; font-weight: 700; line-height: 1; text-decoration: none; cursor: pointer; }
+  button.ghost, label.ghost { background: #efeae1; color: var(--ink); }
+  input.file { display: none; }
+  p.note { min-height: 0; margin: -8px 0 16px; color: #9a3e32; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
   li { display: flex; gap: 12px; align-items: center; justify-content: space-between; background: white; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
   li div { display: grid; gap: 4px; }
@@ -27,20 +29,49 @@
 <body>
 <main>
   <h1>Уровни</h1>
-  <p class="lead">Сохранённая схема открывается с теми же карточками, связями и координатами.</p>
+  <p class="lead">Сохранённая схема открывается с теми же карточками, связями и координатами. Файл уровня можно скачать и загрузить на этом компьютере или на другом.</p>
   <div class="row">
     <a class="btn" href="/admin/stage-construct/?new=1">Новый уровень</a>
     <a class="btn" href="/admin/stage-construct/" style="background:#efeae1;color:#1b2a4a">Черновик</a>
+    <label class="btn ghost" for="uploadLevel">Загрузить файл</label>
+    <input class="file" id="uploadLevel" type="file" accept="application/json,.json">
   </div>
+  <p class="note" id="fileNote"></p>
   <ul id="list"></ul>
 </main>
+<script src="/admin/level-file.js"></script>
+<script src="/admin/levels/invoice-fraud.js"></script>
 <script>
 const LEVELS_KEY = "nord-levels-v1";
+const HIDDEN_KEY = "nord-levels-hidden";
+
+function hiddenIds() {
+  try {
+    const list = JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    return [];
+  }
+}
 
 function readLevels() {
+  let list = [];
   try {
-    const list = JSON.parse(localStorage.getItem(LEVELS_KEY) || "[]");
-    return Array.isArray(list) ? list : [];
+    const stored = JSON.parse(localStorage.getItem(LEVELS_KEY) || "[]");
+    list = Array.isArray(stored) ? stored : [];
+  } catch (err) { /* пустой каталог */ }
+  const hidden = hiddenIds();
+  (window.NORD_BUILTIN_LEVELS || []).forEach((level) => {
+    if (hidden.includes(level.id) || list.some((item) => item.id === level.id)) return;
+    list.unshift(JSON.parse(JSON.stringify(level)));
+  });
+  return list;
+}
+
+function readStored() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(LEVELS_KEY) || "[]");
+    return Array.isArray(stored) ? stored : [];
   } catch (err) {
     return [];
   }
@@ -48,6 +79,15 @@ function readLevels() {
 
 function writeLevels(list) {
   localStorage.setItem(LEVELS_KEY, JSON.stringify(list));
+}
+
+function readText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Файл не читается"));
+    reader.readAsText(file);
+  });
 }
 
 function stamp(value) {
@@ -83,20 +123,50 @@ function paint() {
     open.className = "btn";
     open.href = `/admin/stage-construct/?level=${encodeURIComponent(level.id)}`;
     open.textContent = "Открыть";
+    const download = document.createElement("button");
+    download.type = "button";
+    download.className = "ghost";
+    download.textContent = "Скачать";
+    download.addEventListener("click", () => NordLevelFile.download(level.name, level.diagram));
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "ghost";
     remove.textContent = "Удалить";
     remove.addEventListener("click", () => {
       if (!window.confirm(`Удалить уровень «${level.name || "Без названия"}»?`)) return;
+      const builtin = (window.NORD_BUILTIN_LEVELS || []).some((item) => item.id === level.id);
+      if (builtin) localStorage.setItem(HIDDEN_KEY, JSON.stringify(hiddenIds().concat(level.id)));
       writeLevels(readLevels().filter((entry) => entry.id !== level.id));
       paint();
     });
-    actions.append(open, remove);
+    actions.append(open, download, remove);
     item.append(text, actions);
     root.appendChild(item);
   });
 }
+
+document.getElementById("uploadLevel").addEventListener("change", (event) => {
+  const file = event.target.files && event.target.files[0];
+  event.target.value = "";
+  const note = document.getElementById("fileNote");
+  note.textContent = "";
+  if (!file) return;
+  readText(file).then((text) => {
+    const parsed = NordLevelFile.parse(text);
+    const level = {
+      id: `lvl${Date.now().toString(36)}`,
+      name: parsed.name,
+      savedAt: Date.now(),
+      diagram: parsed.diagram
+    };
+    const stored = readStored();
+    stored.unshift(level);
+    writeLevels(stored);
+    location.href = `/admin/stage-construct/?level=${encodeURIComponent(level.id)}`;
+  }).catch((err) => {
+    note.textContent = err && err.message ? err.message : "Файл не читается";
+  });
+});
 
 paint();
 </script>
