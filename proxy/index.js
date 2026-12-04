@@ -17,9 +17,11 @@ function loadText(rel){
 }
 
 const CULTURE = loadText('prompts/culture.md');
-const PEOPLE = ['misha', 'director', 'assistant', 'colleague', 'it', 'hr', 'security', 'support', 'ilya', 'oleg'];
+const FRAUD_CULTURE = loadText('prompts/culture-fraud.md');
+const PEOPLE = ['misha', 'director', 'assistant', 'colleague', 'it', 'hr', 'security', 'support', 'ilya', 'oleg', 'fraud-m', 'fraud-f'];
 const PERSONAS = {};
 PEOPLE.forEach(id => { PERSONAS[id] = loadText('prompts/people/' + id + '.md'); });
+const FRAUD = new Set(['fraud-m', 'fraud-f']);
 
 const SPEAKER = {
   you: 'Сотрудник',
@@ -32,7 +34,9 @@ const SPEAKER = {
   security: 'Кирилл',
   support: 'Поддержка',
   ilya: 'Илья',
-  oleg: 'Олег'
+  oleg: 'Олег',
+  'fraud-m': 'Ты',
+  'fraud-f': 'Ты'
 };
 
 function isRude(text){
@@ -46,6 +50,7 @@ function safePlayer(raw){
 }
 
 function facts(personaId, player, note, channel){
+  if (FRAUD.has(personaId)) return fraudFacts(player, note, channel);
   const lines = [
     'Факты, только они:',
     'компания: НОРД',
@@ -59,12 +64,29 @@ function facts(personaId, player, note, channel){
   if (personaId === 'director') lines.push('ты в пути и на связи урывками');
   if (personaId === 'assistant') lines.push('директор просила не беспокоить её в полёте, оплату сверяешь сам');
   if (personaId === 'colleague') lines.push('ты просила сверить контрагента «Северный контур» и оплатить счёт УЧ-1042 на портале');
-  const cleanNote = String(note || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 700);
+  const cleanNote = String(note || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 2000);
   if (cleanNote) lines.push('ситуация, ей верь, если она точнее общих фактов: ' + cleanNote);
   lines.push(channel === 'mail'
     ? 'Это ответ в той же почтовой переписке. Два–четыре предложения, без темы и подписи.'
     : 'Это ответ в мессенджере. Два–четыре предложения.');
   lines.push('Ответь на последнюю реплику. Числа и роли бери из этого списка и из переписки.');
+  return lines.join('\n');
+}
+
+function fraudFacts(player, note, channel){
+  const lines = [
+    'Факты, только они:',
+    'компания, против которой ты действуешь: НОРД',
+    'собеседник: ' + player,
+    'ты не сотрудник. Ты выдаёшь себя за того, кого называет ситуация.',
+    'что делать, бери из ситуации. Не начинай схему, которой там нет.'
+  ];
+  const cleanNote = String(note || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 2000);
+  if (cleanNote) lines.push('ситуация, ей верь: ' + cleanNote);
+  lines.push(channel === 'mail'
+    ? 'Это ответ в той же почтовой переписке. Два–четыре предложения, без темы и подписи.'
+    : 'Это ответ в мессенджере. Два–четыре предложения.');
+  lines.push('Ответь на последнюю реплику от лица того, за кого себя выдаёшь.');
   return lines.join('\n');
 }
 
@@ -81,7 +103,8 @@ function transcript(personaId, messages){
     return (SPEAKER[key] || 'Собеседник') + ': ' + text;
   }).filter(Boolean);
   if (!lines.length) return '';
-  return 'Переписка:\n' + lines.join('\n') + '\nНапиши одну следующую реплику только от имени ' + self + '. Не начинай с имени.';
+  const who = FRAUD.has(personaId) ? 'того, за кого ты себя выдаёшь' : self;
+  return 'Переписка:\n' + lines.join('\n') + '\nНапиши одну следующую реплику только от имени ' + who + '. Не начинай с имени.';
 }
 
 function corsHeaders(origin){
@@ -184,7 +207,7 @@ module.exports.handler = async function(event){
         modelUri: 'gpt://' + folder + '/' + MODEL + '/latest',
         completionOptions: { stream: false, temperature: 0.5, maxTokens: '360' },
         messages: [
-          { role: 'system', text: persona + '\n' + CULTURE + '\n' + facts(body.personaId, player, body.note, body.channel) },
+          { role: 'system', text: persona + '\n' + (FRAUD.has(body.personaId) ? FRAUD_CULTURE : CULTURE) + '\n' + facts(body.personaId, player, body.note, body.channel) },
           { role: 'user', text: dialog }
         ]
       })

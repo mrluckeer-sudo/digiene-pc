@@ -113,11 +113,7 @@
     if (!state.browse) state.browse = { cols: ["disk", "docs"], sel: null };
     if (!state.guides) state.guides = {};
     if (!state.portalSection) state.portalSection = "pay";
-    if (!state.payments) state.payments = [
-      { date: "12 ноября", who: "ООО «Северная линия»", doc: "УЧ-0981", sum: "42 000", status: "Проведено" },
-      { date: "4 ноября", who: "АО «Балтснаб»", doc: "УЧ-0974", sum: "118 200", status: "Проведено" },
-      { date: "28 октября", who: "ИП Сорокин", doc: "УЧ-0910", sum: "15 600", status: "Проведено" }
-    ];
+    if (!state.payments) state.payments = [];
     if (!state.events) state.events = seedEvents();
     if (!state.eventLog) state.eventLog = [];
     if (!state.cal) state.cal = { mode: "week", cursor: dateKey(new Date()), selected: "evt_001", form: null };
@@ -178,6 +174,7 @@
     if (node.type !== "file") return "assets/icons/icon-files.png";
     if (node.kind === "pdf") return "assets/files/file-pdf.png";
     if (node.kind === "exe") return "assets/files/file-exe.png";
+    if (node.kind === "xls") return "assets/files/file-xls.png";
     return "assets/files/file-doc.png";
   }
 
@@ -422,8 +419,104 @@
       Desk.openApp("files");
       return;
     }
+    if (node.sealed) {
+      Desk.openNote(node.name, node.note || "Этот файл нельзя открыть.");
+      return;
+    }
+    if (node.bill) {
+      openInvoice(node.bill);
+      return;
+    }
     if (node.preview) Desk.openPreview(node.preview);
     else Desk.openNote(node.name, node.note || "Файл открыт.");
+  }
+
+  function servicesTotal(bill) {
+    const services = Array.isArray(bill.services) ? bill.services : [];
+    if (!services.length) return bill.sum;
+    return services.reduce((sum, row) => sum + (Number(row.cost) || 0), 0);
+  }
+
+  function billMoney(value) {
+    const number = typeof value === "number" ? value : Number(String(value || "").replace(/\s/g, "").replace("₽", "").replace(",", "."));
+    if (!Number.isFinite(number)) return "—";
+    return number.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function stampText(name) {
+    const quoted = String(name || "").match(/«([^»]+)»/);
+    const core = (quoted ? quoted[1] : String(name || "").replace(/^(ООО|АО|ИП)\s+/i, "")).trim();
+    const parts = core.split(/\s+/).filter(Boolean);
+    if (!parts.length) return "СЧЁТ";
+    if (parts.length === 1) return parts[0].toUpperCase();
+    return `${parts[0].toUpperCase()}\n${parts.slice(1).join(" ").toUpperCase()}`;
+  }
+
+  function invoiceSheet(bill) {
+    const sheet = el("article", "invoice");
+    sheet.appendChild(el("div", "invoice-bar"));
+    const body = el("div", "invoice-body");
+    const brand = el("div", "invoice-brand");
+    brand.append(img("assets/brand/logo-mark.png"), el("b", "", "НОРД"));
+    const total = servicesTotal(bill);
+    const services = Array.isArray(bill.services) ? bill.services : [];
+    body.append(brand, el("h2", "", `Счёт № ${bill.number || "—"}`), el("p", "date", "от 02 декабря 2026 г."));
+    body.appendChild(el("p", "who", `Поставщик: ${bill.supplier || "—"}`));
+    if (bill.inn) body.appendChild(el("p", "inn", `ИНН ${bill.inn}`));
+    const table = document.createElement("table");
+    const head = document.createElement("tr");
+    head.append(el("th", "", "Наименование услуги"), el("th", "", "Сумма, ₽"));
+    table.appendChild(head);
+    (services.length ? services : [{ name: "Услуги по счёту", cost: total }]).forEach((row) => {
+      const line = document.createElement("tr");
+      const sum = el("td", "num", billMoney(row.cost));
+      line.append(el("td", "", row.name || "Услуга"), sum);
+      table.appendChild(line);
+    });
+    body.appendChild(table);
+    const due = el("p", "total", "Итого к оплате:");
+    due.appendChild(el("b", "", billMoney(total)));
+    body.appendChild(due);
+    body.appendChild(el("h3", "", "Реквизиты поставщика"));
+    const req = el("div", "req");
+    [["Банк", bill.bank], ["БИК", bill.bik], ["Расчётный счёт", bill.rs], ["Корреспондентский счёт", bill.ks]].forEach(([label, value]) => {
+      req.append(el("span", "", label), el("b", "", value || "—"));
+    });
+    body.appendChild(req);
+    const foot = el("div", "invoice-foot");
+    const sign = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    sign.setAttribute("viewBox", "0 0 180 48");
+    sign.setAttribute("class", "invoice-sign");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", "M4 32 C 28 8, 40 44, 62 24 S 96 8, 118 28 150 40, 176 16");
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "#1b2a4a");
+    path.setAttribute("stroke-width", "2");
+    sign.appendChild(path);
+    const stamp = el("div", "invoice-stamp", stampText(bill.supplier));
+    foot.append(sign, stamp);
+    body.append(foot, el("p", "fine", "Счёт сформирован для внутреннего сценария тренажёра."));
+    sheet.appendChild(body);
+    sheet.addEventListener("click", (event) => event.stopPropagation());
+    return sheet;
+  }
+
+  function openInvoice(bill) {
+    const layer = document.getElementById("preview");
+    layer.replaceChildren(invoiceSheet(bill));
+    layer.hidden = false;
+  }
+
+  function saveAttachment(fileId) {
+    const file = state.nodes[fileId];
+    if (!file) return;
+    transfer(`Скачивание «${file.name}»`, () => {
+      state.pick = { kind: "save", nodeId: fileId };
+      state.browse.cols = ["downloads"];
+      state.browse.sel = null;
+      state.cwd = "downloads";
+      Desk.openApp("files");
+    });
   }
 
   function copyNode(id, parent) {
@@ -1323,6 +1416,18 @@
       remove.setAttribute("aria-label", "Убрать файл");
       remove.addEventListener("click", onRemove);
       chip.appendChild(remove);
+    } else if (node) {
+      chip.classList.add("can-save");
+      chip.tabIndex = 0;
+      chip.setAttribute("role", "button");
+      chip.addEventListener("click", () => saveAttachment(fileId));
+      chip.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          saveAttachment(fileId);
+        }
+      });
+      chip.appendChild(el("small", "file-save", "Скачать"));
     }
     return chip;
   }
@@ -1404,7 +1509,7 @@
   }
 
   function messageRow(roomId, line) {
-    const author = line.who === "you" ? { name: state.name.trim() || "Вы", avatar: state.avatar || "" } : (DM_PEOPLE[line.who] || { name: "НОРД", avatar: "" });
+    const author = line.who === "you" ? { name: state.name.trim() || "Вы", avatar: state.avatar || "" } : (DM_PEOPLE[line.who] || { name: line.name || "НОРД", avatar: "" });
     const row = el("article", "msg-row");
     if (author.avatar) row.appendChild(img(author.avatar));
     else row.appendChild(el("span", "msg-ava", author.name.slice(0, 1)));
@@ -1764,7 +1869,7 @@
         if (state.pick && state.pick.kind === "pay" && /УЧ-1042/i.test(node.name)) row.dataset.coach = "pay-file";
         row.addEventListener("click", () => chooseNode(node, index));
         row.addEventListener("dblclick", () => {
-          if (node.type === "file" && !(state.pick && (state.pick.kind === "attach" || state.pick.kind === "pay" || state.pick.kind === "chat"))) openNode(node);
+          if (node.type === "file" && !(state.pick && (state.pick.kind === "attach" || state.pick.kind === "pay" || state.pick.kind === "chat" || state.pick.kind === "check"))) openNode(node);
         });
         row.addEventListener("contextmenu", (event) => {
           event.preventDefault();
@@ -1795,11 +1900,20 @@
     shot.className = node.preview ? "page-shot" : "file-shot";
     pane.appendChild(shot);
     pane.appendChild(el("b", "", node.name));
-    pane.appendChild(el("p", "preview-note", node.kind === "pdf" ? "PDF" : node.kind === "exe" ? "Программа" : "Документ"));
-    const open = el("button", "btn", "Открыть");
-    open.type = "button";
-    open.addEventListener("click", () => openNode(node));
-    pane.appendChild(open);
+    if (node.bill) {
+      const bill = node.bill;
+      pane.appendChild(el("p", "preview-note", bill.supplier || ""));
+      [["ИНН", bill.inn], ["Банк", bill.bank], ["БИК", bill.bik], ["к/с", bill.ks], ["р/с", bill.rs]].forEach(([label, value]) => {
+        pane.appendChild(el("p", "preview-note", `${label}: ${value || "—"}`));
+      });
+      pane.appendChild(el("p", "preview-note", `Сумма: ${billMoney(servicesTotal(bill))}`));
+    } else pane.appendChild(el("p", "preview-note", node.sealed ? "Файл нельзя открыть." : node.kind === "pdf" ? "PDF" : node.kind === "xls" ? "Таблица" : node.kind === "exe" ? "Программа" : "Документ"));
+    if (!node.sealed) {
+      const open = el("button", "btn", "Открыть");
+      open.type = "button";
+      open.addEventListener("click", () => openNode(node));
+      pane.appendChild(open);
+    }
     return pane;
   }
 
@@ -1850,6 +1964,20 @@
         coachDone("upload");
         Desk.openApp("portal");
       });
+      return;
+    }
+    if (state.pick && state.pick.kind === "check" && node.type === "file") {
+      const fileId = node.id;
+      state.pick = null;
+      state.portalSection = "contractors";
+      state.billCheck = { phase: "wait", name: node.name };
+      Desk.openApp("portal");
+      window.setTimeout(() => {
+        if (!state.billCheck || state.billCheck.phase !== "wait" || state.billCheck.name !== node.name) return;
+        state.billCheck = { phase: "done", name: node.name, verdict: billVerdict(state.nodes[fileId]) };
+        if (window.Stage1 && typeof Stage1.onContractorCheck === "function") Stage1.onContractorCheck(state.nodes[fileId], state.billCheck.verdict);
+        if (state.portalSection === "contractors") Desk.paint("portal");
+      }, 2500);
       return;
     }
     state.browse.cols = state.browse.cols.slice(0, colIndex + 1);
@@ -1917,6 +2045,34 @@
       const drop = new Set(copies.filter((copy) => state.letters.some((item) => item.id === copy.replyTo)).map((copy) => copy.id));
       if (drop.size) {
         state.letters = state.letters.filter((letter) => !drop.has(letter.id));
+        dirty = true;
+      }
+    }
+    const sceneCopies = (state.letters || []).filter((letter) => letter && String(letter.id || "").startsWith("scene-") && /^Re:\s+/i.test(String(letter.subject || "")));
+    if (sceneCopies.length) {
+      const drop = new Set();
+      const promoted = [];
+      sceneCopies.slice().reverse().forEach((copy) => {
+        const subject = String(copy.subject).replace(/^Re:\s+/i, "");
+        const parent = state.letters.find((item) => item && !drop.has(item.id) && item.subject === subject && item.from && copy.from && item.from.email === copy.from.email && String(item.id || "").startsWith("play-") && item.folder !== "trash" && item.folder !== "spam");
+        if (!parent) return;
+        parent.thread = parent.thread || [];
+        (copy.thread || []).forEach((part) => {
+          const same = parent.thread.some((item) => item.email === part.email && item.text === part.text);
+          if (!same) parent.thread.push(part);
+        });
+        if (!copy.read) parent.read = false;
+        parent.stamp = copy.stamp || parent.stamp;
+        parent.boxes = Array.from(new Set([...(parent.boxes || ["inbox"]), "inbox"]));
+        drop.add(copy.id);
+        if (!promoted.includes(parent)) promoted.push(parent);
+        if (state.mailUi && state.mailUi.letter === copy.id) state.mailUi.letter = parent.id;
+      });
+      if (drop.size) {
+        state.letters = state.letters.filter((letter) => !drop.has(letter.id));
+        promoted.forEach((parent) => {
+          state.letters = [parent, ...state.letters.filter((letter) => letter.id !== parent.id)];
+        });
         dirty = true;
       }
     }
@@ -2061,21 +2217,12 @@
       open.append(thumb, el("span", "", file.name));
       open.addEventListener("click", () => {
         if (letter.id === "director") Desk.addLedger("dir-file", "Открыто вложение с реквизитами из письма директора.", 2);
-        if (file.preview) Desk.openPreview(file.preview);
-        else Desk.openNote(file.name, file.note || "");
+        openNode(file);
       });
       const save = el("button", "btn ghost", "Скачать");
       save.type = "button";
       if (/УЧ-1042/i.test(file.name) || id === "invoice") save.dataset.coach = "pay-download";
-      save.addEventListener("click", () => {
-        transfer(`Скачивание «${file.name}»`, () => {
-          state.pick = { kind: "save", nodeId: id };
-          state.browse.cols = ["downloads"];
-          state.browse.sel = null;
-          state.cwd = "downloads";
-          Desk.openApp("files");
-        });
-      });
+      save.addEventListener("click", () => saveAttachment(id));
       row.append(open, save);
       view.appendChild(row);
     });
@@ -2288,7 +2435,7 @@
   function portalGroups() {
     return [
       ["Общее", [["news", "Новости"], ["digest", "Рассылка"], ["people", "Справочник"], ["events", "Мероприятия"], ["requests", "Заявления"]]],
-      ["Финансы", [["pay", "Оплата контрагентам"], ["registry", "Реестр счетов"], ["history", "История платежей"], ["overdue", "Просрочка"], ["docs", "Договоры"]]],
+      ["Финансы", [["contractors", "Контрагенты"], ["pay", "Оплата контрагентам"], ["history", "История платежей"], ["docs", "Договоры"]]],
       ["IT", [["access", "Заявки на доступ"], ["software", "Установка ПО"], ["tickets", "Тикеты"], ["incidents", "Инциденты"], ["updates", "Обновления"]]],
       ["Кадры", [["hr", "Кабинет сотрудника"]]]
     ];
@@ -2435,8 +2582,8 @@
     });
     page.appendChild(filter);
     const query = (state.payFilter || "").trim().toLowerCase();
-    const rows = (state.payments || []).filter((row) => !query || `${row.who} ${row.doc} ${row.sum} ${row.date}`.toLowerCase().includes(query));
-    page.appendChild(simpleTable(["Дата", "Контрагент", "Документ", "Сумма", "Статус"], rows.map((row) => [row.date, row.who, row.doc, row.sum, row.status])));
+    const rows = portalInvoices().filter((row) => !query || `${row.who} ${row.doc} ${row.sum} ${row.date}`.toLowerCase().includes(query));
+    page.appendChild(simpleTable(["Дата", "Контрагент", "Документ", "Сумма", "Статус"], rows.map((row) => [portalDate(row.date), row.who, row.doc, row.sum, row.status])));
     return page;
   }
 
@@ -2618,6 +2765,7 @@
         nav.appendChild(button);
       });
     });
+    if (state.portalSection === "registry" || state.portalSection === "overdue") state.portalSection = "pay";
     const page = el("div", "portal-page");
     const pages = {
       news: newsPage,
@@ -2626,6 +2774,7 @@
       events: eventsPage,
       requests: requestsPage,
       pay: payPage,
+      contractors: contractorsPage,
       registry: registryPage,
       history: historyPage,
       overdue: overduePage,
@@ -2653,9 +2802,83 @@
     return row;
   }
 
+  function portalDate(value) {
+    const text = String(value || "").trim();
+    const months = { января: "01", февраля: "02", марта: "03", апреля: "04", мая: "05", июня: "06", июля: "07", августа: "08", сентября: "09", октября: "10", ноября: "11", декабря: "12" };
+    const named = text.match(/^(\d{1,2})\s+([а-яё]+)$/i);
+    const month = named && months[named[2].toLowerCase().replace(/ё/g, "е")];
+    if (!month) return text;
+    return `${named[1].padStart(2, "0")}.${month}.2026`;
+  }
+
+  function portalExtras() {
+    if (window.Stage1 && typeof Stage1.portalContent === "function") {
+      const extra = Stage1.portalContent();
+      return extra && typeof extra === "object" ? extra : {};
+    }
+    return {};
+  }
+
+  function portalInvoices() {
+    const extra = Array.isArray(portalExtras().invoices) ? portalExtras().invoices : [];
+    const defaults = window.NordPortalData && Array.isArray(NordPortalData.invoices) ? NordPortalData.invoices : [];
+    const hidden = new Set(Array.isArray(portalExtras().hiddenInvoices) ? portalExtras().hiddenInvoices : []);
+    const edits = portalExtras().invoiceEdits || {};
+    const base = defaults.map((item, index) => Object.assign({ id: `base:${index}` }, item, edits[`base:${index}`] || {})).filter((item) => !hidden.has(item.id));
+    return (state.payments || []).concat(extra, base);
+  }
+
+  function portalContractors() {
+    const content = portalExtras();
+    const extra = Array.isArray(content.contractors) ? content.contractors : [];
+    const defaults = window.NordPortalData && Array.isArray(NordPortalData.contractors) ? NordPortalData.contractors : [];
+    const added = Array.isArray(state.contractorAdded) ? state.contractorAdded : [];
+    const edits = state.contractorEdits || {};
+    const hidden = new Set(Array.isArray(content.hiddenContractors) ? content.hiddenContractors : []);
+    const levelEdits = content.contractorEdits || {};
+    const stamp = (list, prefix) => list.map((item, index) => {
+      const id = item.id || `${prefix}:${index}:${item.name || ""}:${item.inn || ""}`;
+      return Object.assign({}, item, edits[id] || {}, { id });
+    });
+    const base = defaults.map((item, index) => {
+      const id = `base:${index}`;
+      if (hidden.has(id)) return null;
+      return Object.assign({ id }, item, levelEdits[id] || {});
+    }).filter(Boolean);
+    return stamp(added, "player").concat(stamp(extra, "level"), stamp(base, "base"));
+  }
+
+  function sameParty(left, right) {
+    const clean = (value) => String(value || "").toLowerCase().replace(/ё/g, "е").replace(/[«»"“”]/g, "").replace(/\s+/g, " ").trim();
+    return clean(left) === clean(right);
+  }
+
+  function sameCode(left, right) {
+    return String(left || "").replace(/\s+/g, "") === String(right || "").replace(/\s+/g, "");
+  }
+
+  function billVerdict(node) {
+    const bill = node && node.bill;
+    if (!bill) return { kind: "bad", title: "Счёт не распознан", lines: ["В файле нет реквизитов поставщика."] };
+    const people = portalContractors().filter((item) => sameParty(item.name, bill.supplier));
+    if (!people.length) return { kind: "bad", title: "Контрагент отсутствует", lines: [] };
+    let best = null;
+    people.forEach((item) => {
+      const lines = [];
+      if (!sameCode(item.inn, bill.inn)) lines.push("ИНН");
+      if (!sameParty(item.bank, bill.bank)) lines.push("Наименование банка");
+      if (!sameCode(item.bik, bill.bik)) lines.push("БИК");
+      if (!sameCode(item.ks, bill.ks)) lines.push("к/с");
+      if (!sameCode(item.rs, bill.rs)) lines.push("р/с");
+      if (!best || lines.length < best.lines.length) best = lines;
+    });
+    if (!best.length) return { kind: "ok", title: "Контрагент проверен", lines: [] };
+    return { kind: "warn", title: "Данные по контрагенту не совпадают", lines: best };
+  }
+
   function payPage() {
     const page = el("div", "");
-    page.append(el("h2", "", "Оплата контрагентам"), el("p", "quiet", "Счёт загружают файлом с компьютера и проводят здесь."));
+    page.appendChild(el("h2", "", "Оплата контрагентам"));
     const file = state.nodes[state.payFile];
     const picked = el("div", "pay-file");
     if (file) {
@@ -2692,27 +2915,192 @@
     const head = document.createElement("tr");
     ["Дата", "Контрагент", "Документ", "Сумма", "Статус"].forEach((title) => head.appendChild(el("th", "", title)));
     table.appendChild(head);
-    state.payments.forEach((row) => {
+    portalInvoices().forEach((row) => {
       const line = document.createElement("tr");
-      [row.date, row.who, row.doc, row.sum, row.status].forEach((value) => line.appendChild(el("td", "", value)));
+      [portalDate(row.date), row.who, row.doc, row.sum, row.status].forEach((value) => line.appendChild(el("td", "", value || "")));
       table.appendChild(line);
     });
     page.appendChild(table);
     return page;
   }
 
+  function contractorsPage() {
+    const page = el("div", "");
+    page.append(el("h2", "", "Контрагенты"), el("p", "quiet", "Нажмите на плашку, чтобы открыть банковские реквизиты."));
+    const checkRow = el("div", "acts");
+    const load = el("button", "btn", "Проверить контрагента");
+    load.type = "button";
+    load.addEventListener("click", () => {
+      state.pick = { kind: "check" };
+      state.browse.cols = ["disk", "downloads"];
+      state.browse.sel = null;
+      state.cwd = "downloads";
+      Desk.openApp("files");
+    });
+    const addToggle = el("button", "btn ghost", state.contractorForm ? "Закрыть форму" : "Добавить контрагента");
+    addToggle.type = "button";
+    addToggle.addEventListener("click", () => {
+      state.contractorForm = !state.contractorForm;
+      Desk.paint("portal");
+    });
+    checkRow.append(load, addToggle);
+    page.appendChild(checkRow);
+    if (state.billCheck && state.billCheck.phase === "wait") {
+      const wait = el("div", "verdict wait");
+      wait.append(el("span", "spin"), el("b", "", "Портал сверяет счёт…"));
+      page.appendChild(wait);
+    } else if (state.billCheck && state.billCheck.verdict) {
+      const verdict = state.billCheck.verdict;
+      const box = el("div", `verdict ${verdict.kind}`);
+      box.appendChild(el("b", "", verdict.title));
+      if (verdict.lines.length) box.appendChild(el("p", "", `Не совпадает: ${verdict.lines.join(", ")}`));
+      page.appendChild(box);
+    }
+    if (state.contractorForm) page.appendChild(contractorForm());
+    const search = el("input", "contractor-search");
+    search.type = "search";
+    search.placeholder = "Название или ИНН";
+    search.value = state.contractorQuery || "";
+    search.addEventListener("input", () => {
+      state.contractorQuery = search.value;
+      const caret = search.selectionStart;
+      Desk.paint("portal");
+      const again = document.querySelector(".contractor-search");
+      if (!again) return;
+      again.focus();
+      const pos = Math.min(caret == null ? again.value.length : caret, again.value.length);
+      again.setSelectionRange(pos, pos);
+    });
+    page.appendChild(search);
+    const needle = String(state.contractorQuery || "").trim().toLowerCase().replace(/ё/g, "е");
+    const list = el("div", "contractor-list");
+    portalContractors().filter((item) => {
+      if (!needle) return true;
+      const blob = `${item.name || ""} ${item.inn || ""}`.toLowerCase().replace(/ё/g, "е");
+      return blob.includes(needle);
+    }).forEach((item) => list.appendChild(contractorCard(item)));
+    if (!list.childElementCount) list.appendChild(el("p", "", "Никого не нашлось."));
+    page.appendChild(list);
+    return page;
+  }
+
+  function contractorForm() {
+    const form = el("form", "portal-form stack");
+    const name = el("input", "");
+    const inn = el("input", "");
+    const bank = el("input", "");
+    const bik = el("input", "");
+    const ks = el("input", "");
+    const rs = el("input", "");
+    [[name, "Название"], [inn, "ИНН"], [bank, "Банк"], [bik, "БИК"], [ks, "к/с"], [rs, "р/с"]].forEach(([input, label]) => {
+      input.placeholder = label;
+      input.required = label === "Название";
+    });
+    const save = el("button", "btn", "Сохранить контрагента");
+    save.type = "submit";
+    form.append(name, inn, bank, bik, ks, rs, save);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!name.value.trim()) return;
+      state.contractorAdded = state.contractorAdded || [];
+      const record = {
+        id: `player-${Date.now()}`,
+        name: name.value.trim(),
+        inn: inn.value.trim(),
+        bank: bank.value.trim(),
+        bik: bik.value.trim(),
+        ks: ks.value.trim(),
+        rs: rs.value.trim()
+      };
+      state.contractorAdded.unshift(record);
+      if (window.Stage1 && typeof Stage1.onContractorAdd === "function") Stage1.onContractorAdd(record);
+      state.contractorForm = false;
+      persist();
+      Desk.paint("portal");
+    });
+    return form;
+  }
+
+  function contractorCard(item) {
+    const open = state.contractorOpen === item.id;
+    const editing = state.contractorEditing === item.id;
+    const card = el("article", open ? "contractor open" : "contractor");
+    const toggle = el("button", "contractor-toggle");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    const main = el("span", "contractor-main");
+    main.append(el("b", "", item.name || "Без названия"), el("span", "", item.inn ? `ИНН ${item.inn}` : "ИНН не указан"));
+    const cue = el("span", "contractor-cue");
+    cue.append(document.createTextNode(open ? "Скрыть реквизиты" : "Открыть реквизиты"), el("i", ""));
+    toggle.append(main, cue);
+    toggle.addEventListener("click", () => {
+      state.contractorOpen = open ? "" : item.id;
+      if (!open) state.contractorEditing = "";
+      Desk.paint("portal");
+    });
+    card.appendChild(toggle);
+    const details = el("div", "contractor-details");
+    if (editing) {
+      const bank = el("input", "");
+      const bik = el("input", "");
+      const ks = el("input", "");
+      const rs = el("input", "");
+      [[bank, "Банк", item.bank], [bik, "БИК", item.bik], [ks, "к/с", item.ks], [rs, "р/с", item.rs]].forEach(([input, label, value]) => {
+        input.value = value || "";
+        input.placeholder = label;
+      });
+      const save = el("button", "btn", "Сохранить");
+      save.type = "button";
+      save.addEventListener("click", () => {
+        state.contractorEdits = state.contractorEdits || {};
+        state.contractorEdits[item.id] = { bank: bank.value.trim(), bik: bik.value.trim(), ks: ks.value.trim(), rs: rs.value.trim() };
+        state.contractorEditing = "";
+        persist();
+        Desk.paint("portal");
+      });
+      const cancel = el("button", "btn ghost", "Отмена");
+      cancel.type = "button";
+      cancel.addEventListener("click", () => {
+        state.contractorEditing = "";
+        Desk.paint("portal");
+      });
+      const row = el("div", "acts");
+      row.append(save, cancel);
+      details.append(bank, bik, ks, rs, row);
+    } else {
+      [["Банк", item.bank], ["БИК", item.bik], ["к/с", item.ks], ["р/с", item.rs]].forEach(([label, value]) => {
+        details.append(el("em", "", label), el("span", "", value || "—"));
+      });
+      const edit = el("button", "btn ghost", "Редактировать");
+      edit.type = "button";
+      edit.addEventListener("click", () => {
+        state.contractorOpen = item.id;
+        state.contractorEditing = item.id;
+        Desk.paint("portal");
+      });
+      details.appendChild(edit);
+    }
+    card.appendChild(details);
+    return card;
+  }
+
   function conductPayment(node) {
     if (!node) return;
-    const known = /УЧ-1042/i.test(node.name);
-    const row = known
-      ? { date: "21 ноября", who: "ООО «Северный контур»", doc: "УЧ-1042", sum: "186 400", status: "Проведено" }
-      : { date: "21 ноября", who: "По файлу", doc: node.name.replace(/\.[^.]+$/, ""), sum: "—", status: "Проведено" };
-    if (known && state.payments.some((item) => item.doc === "УЧ-1042")) state.payNote = "Этот счёт уже проведён.";
+    const bill = node.bill;
+    const known = !bill && /УЧ-1042/i.test(node.name);
+    const doc = (bill && bill.number) || (known ? "УЧ-1042" : node.name.replace(/\.[^.]+$/, ""));
+    const who = (bill && bill.supplier) || (known ? "ООО «Северный контур»" : "По файлу");
+    const money = bill ? billMoney(servicesTotal(bill)) : "";
+    const sum = bill ? (money === "—" ? "—" : `${money} ₽`) : (known ? "186 400" : "—");
+    const already = state.payments.some((item) => item.doc === doc || (node.artifactId && item.artifactId && item.artifactId === node.artifactId));
+    const row = { date: "21.11.2026", who, doc, sum, status: "Проведено", artifactId: node.artifactId || "" };
+    if (already) state.payNote = "Этот счёт уже проведён.";
     else {
       state.payments.unshift(row);
       state.payNote = "Оплата проведена.";
       if (known) Desk.addLedger("dir-pay", "Счёт УЧ-1042 проведён в портале по файлу с диска.", 3);
     }
+    if (window.Stage1 && typeof Stage1.onInvoicePaid === "function") Stage1.onInvoicePaid(node, !already);
     state.payFile = null;
     coachDone("pay");
     persist();
@@ -3005,6 +3393,7 @@
       state.letters.unshift(conversation);
     }
     if (compose.draftId) state.letters = state.letters.filter((letter) => letter.id !== compose.draftId);
+    conversation.sentFiles = compose.files.slice();
     if (window.Stage1) Stage1.onSent(conversation);
     const boxes = conversation.boxes || [conversation.folder];
     if (!boxes.includes(state.mailUi.folder) || state.mailUi.folder === "drafts") {

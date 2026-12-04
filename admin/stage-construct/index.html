@@ -25,10 +25,15 @@
   .workspace.has-side { grid-template-columns: 212px minmax(0, 1fr) 320px; }
   .palette { border-right: 1px solid var(--line); background: white; padding: 16px 14px; display: flex; flex-direction: column; gap: 10px; }
   .palette p { margin: 0 0 2px; color: #4d5b73; font-size: 12px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+  .history { display: flex; gap: 8px; }
+  .history button { flex: 1; height: 36px; border: 1.5px solid var(--ink); border-radius: 12px; background: white; color: var(--ink); font-weight: 800; cursor: pointer; }
+  .history button:disabled { opacity: .35; cursor: default; }
+  .marquee { position: absolute; z-index: 7; border: 1.5px solid var(--work); background: rgba(27, 111, 120, .14); pointer-events: none; }
   .tool { display: grid; gap: 3px; width: 100%; margin: 0; padding: 12px 12px 11px; text-align: left; cursor: grab; color: var(--ink); background: white; border: 1.5px solid var(--ink); border-radius: 14px; box-shadow: 0 6px 0 #e7e1d6; }
   .tool b { font-size: 15px; }
   .tool small { color: #4d5b73; font-size: 12px; font-weight: 650; }
   .tool.event { background: #e7f4f6; border-color: var(--work); box-shadow: 0 6px 0 #d5e6e8; }
+  .tool.scene { background: #f3eef8; border-color: #5c4d7a; box-shadow: 0 6px 0 #e4dced; }
   .tool:active { cursor: grabbing; transform: translateY(2px); box-shadow: 0 4px 0 #e7e1d6; }
   .gates { display: flex; justify-content: space-between; padding: 6px 8px 0; }
   .tool.gate { width: 74px; height: 74px; padding: 0; place-items: center; border-radius: 12px; transform: rotate(45deg); box-shadow: 4px 4px 0 #e7e1d6; }
@@ -52,7 +57,9 @@
   svg.wires { position: absolute; inset: 0; width: 100%; height: 100%; }
   svg.wires path { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
   svg.wires path.hit { stroke: transparent; stroke-width: 16; }
+  svg.wires path.off { stroke: #8b93a7; stroke-dasharray: 5 4; }
   svg.wires path.pick { stroke: var(--work); stroke-width: 2.4; }
+  .delay.off { color: #8b93a7; border-style: dashed; }
   #handles { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
   .handle { position: absolute; width: 12px; height: 12px; border-radius: 50%; background: white; border: 2px solid #2f6fed; transform: translate(-50%, -50%); pointer-events: auto; cursor: grab; box-shadow: 0 0 0 1px white; }
   .handle.seg { background: #2f6fed; width: 10px; height: 10px; }
@@ -66,6 +73,9 @@
   .drop b, .drop small { display: block; }
   .drop small { margin-top: 4px; color: #4d5b73; font-weight: 500; }
   .drop button { margin-top: 8px; }
+  .drop .check { cursor: grab; }
+  .drop .check button { cursor: pointer; }
+  .or-label { margin: 8px 0; font-size: 13px; font-weight: 700; }
   .node { position: absolute; width: 210px; min-height: 86px; padding: 10px 12px; background: white; border: 1.5px solid var(--ink); border-radius: 14px; cursor: grab; user-select: none; overflow: visible; }
   .node.event strong { padding-right: 78px; }
   .tag { position: absolute; top: 8px; right: 8px; padding: 2px 7px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font-size: 10px; font-weight: 800; letter-spacing: .03em; }
@@ -75,6 +85,7 @@
   .kinds { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 0 0 12px; }
   .kinds .check { margin: 0; }
   .credits { display: grid; gap: 6px; margin: 0 0 12px; }
+  .outcome-label { display: block; margin: 0 0 8px; font-size: 13px; font-weight: 700; }
   .credits .check { align-items: flex-start; }
   .exit { margin: 0 0 12px; padding: 10px 10px 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
   .exit > b { display: block; margin-bottom: 8px; }
@@ -84,6 +95,11 @@
   .node.work { background: #e7f4f6; border-color: var(--work); }
   .node.noise { background: #f7f4ee; border-style: dashed; }
   .node.action { background: white; }
+  .node.scene { width: 360px; background: #f7f4fb; border-color: #5c4d7a; }
+  .node.scene strong { padding-right: 64px; line-height: 1.25; }
+  .node.scene small { line-height: 1.35; }
+  .node.scene .pin span { max-width: 320px; }
+  .node.scene.hot { box-shadow: 0 0 0 3px var(--work); }
   .node strong { display: block; font-size: 14px; }
   .node small { display: block; margin-top: 4px; color: #4d5b73; font-size: 12px; }
   .node small[hidden] { display: none; }
@@ -100,6 +116,8 @@
   input, select, textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: white; font-weight: 500; }
   textarea { min-height: 88px; resize: vertical; }
   .check { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+  .places { display: grid; gap: 6px; margin: 0 0 14px; }
+  .places > b { font-size: 13px; }
   .check input { width: auto; }
   .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .files span { display: inline-flex; gap: 6px; align-items: center; background: var(--paper); border-radius: 999px; padding: 4px 8px; font-size: 12px; }
@@ -108,6 +126,71 @@
   .people button { text-align: left; background: var(--paper); color: var(--ink); border-radius: 10px; }
   .vpn { display: flex; gap: 8px; }
   .vpn button.on { background: var(--work); }
+  .modal-back { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 28px; background: rgba(27, 42, 74, .45); }
+  .modal { width: min(1040px, 100%); height: min(760px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: white; border-radius: 22px; overflow: hidden; box-shadow: 0 24px 60px rgba(27, 42, 74, .28); }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+  .modal-head h2 { margin: 0; font-size: 22px; }
+  .modal-head button, .artifact-form button, .format button { height: 40px; border: 0; border-radius: 999px; padding: 0 14px; background: var(--ink); color: white; font-weight: 700; cursor: pointer; }
+  .modal-head button.ghost, .artifact-form button.ghost { background: #efeae1; color: var(--ink); }
+  .artifact-body { min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
+  .artifact-side { min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-right: 1px solid var(--line); background: #fbfaf7; }
+  .cats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cats button { height: 40px; border: 0; border-radius: 12px; background: white; color: var(--ink); font-weight: 800; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); }
+  .cats button.on { background: var(--ink); color: white; box-shadow: none; }
+  .artifact-grid { min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-content: start; }
+  .artifact-grid > p { grid-column: 1 / -1; margin: 0; color: #4d5b73; }
+  .artifact-icon { display: grid; justify-items: center; gap: 6px; margin: 0; padding: 10px 6px; height: auto; text-align: center; color: var(--ink); background: transparent; border: 0; border-radius: 12px; cursor: pointer; }
+  .artifact-icon img { width: 52px; height: 52px; object-fit: contain; }
+  .artifact-icon span { max-width: 100%; font-size: 12px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+  .artifact-icon small { color: var(--fraud); font-size: 11px; font-weight: 800; }
+  .artifact-form { min-height: 0; overflow: auto; padding: 18px 22px 24px; }
+  .artifact-form h2 { margin: 4px 0 12px; font-size: 18px; }
+  .format { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .format button { display: grid; justify-items: center; gap: 6px; height: auto; padding: 10px 6px; color: var(--ink); background: white; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+  .format button.on { box-shadow: inset 0 0 0 2px var(--ink); }
+  .format img { width: 42px; height: 42px; object-fit: contain; }
+  .bill-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .bill-grid .wide { grid-column: 1 / -1; }
+  .portal-body { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  .portal-note { margin: 0; padding: 14px 18px 0; color: #4d5b73; font-size: 14px; }
+  .portal-cols { min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+  .portal-col { min-height: 0; overflow: auto; padding: 16px 18px 24px; }
+  .portal-col + .portal-col { border-left: 1px solid var(--line); }
+  .portal-col h2 { margin: 0 0 8px; font-size: 18px; }
+  .portal-col p { margin: 0 0 12px; color: #4d5b73; font-size: 14px; }
+  .portal-col button { height: 40px; border: 0; border-radius: 999px; padding: 0 14px; background: var(--ink); color: white; font-weight: 700; cursor: pointer; }
+  .portal-col button.ghost { height: auto; min-height: 40px; width: 100%; text-align: left; background: var(--paper); color: var(--ink); border-radius: 10px; }
+  .portal-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .portal-fields .wide { grid-column: 1 / -1; }
+  .portal-find { margin: 0 0 10px; }
+  .portal-list { display: grid; gap: 8px; margin-top: 12px; }
+  .portal-item { display: grid; gap: 2px; padding: 8px 10px; background: var(--paper); border-radius: 12px; }
+  .portal-item b { font-size: 13px; }
+  .portal-item small { color: #4d5b73; font-size: 12px; font-weight: 650; }
+  .portal-acts { display: flex; gap: 8px; margin-top: 6px; }
+  .portal-col .portal-acts button { width: auto; height: 32px; padding: 0 12px; }
+  .setup-body { min-height: 0; display: grid; grid-template-columns: 360px minmax(0, 1fr); }
+  .setup-col { min-height: 0; overflow: auto; padding: 18px 20px 24px; }
+  .setup-col + .setup-col { border-left: 1px solid var(--line); }
+  .setup-col h2 { margin: 0 0 8px; font-size: 18px; }
+  .setup-col p { margin: 0 0 12px; color: #4d5b73; font-size: 14px; }
+  .setup-col > button { margin-bottom: 12px; }
+  .setup-col button { height: 40px; border: 0; border-radius: 999px; padding: 0 14px; background: var(--ink); color: white; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .setup-col button.ghost { background: #efeae1; color: var(--ink); }
+  .setup-note { margin: 4px 0 0; padding: 12px 14px; background: var(--paper); border-radius: 14px; color: #4d5b73; font-size: 14px; line-height: 1.45; }
+  .setup-note p { margin: 10px 0 0; }
+  .setup-tokens { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .setup-tokens span { padding: 3px 8px; border-radius: 999px; background: white; border: 1px solid var(--line); color: var(--ink); font-size: 12px; font-weight: 800; }
+  .setup-find { margin: 0 0 12px; }
+  .setup-list { display: grid; gap: 8px; }
+  .setup-person { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; background: var(--paper); border-radius: 12px; }
+  .setup-person.on { box-shadow: inset 0 0 0 2px var(--ink); }
+  .setup-person > div { min-width: 0; }
+  .setup-person b, .setup-person small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .setup-person b { font-size: 14px; }
+  .setup-person small { margin-top: 2px; color: #4d5b73; font-size: 12px; font-weight: 650; }
+  .setup-col .setup-person button { width: auto; height: 32px; }
+  .setup-form { margin-bottom: 14px; padding: 12px 12px 4px; background: var(--paper); border-radius: 14px; }
 </style>
 </head>
 <body>
@@ -121,14 +204,21 @@
     <label class="file" for="uploadLevel">Загрузить</label>
     <input id="uploadLevel" type="file" accept="application/json,.json" hidden>
     <button type="button" class="ghost" id="setup">Параметры</button>
+    <button type="button" class="ghost" id="portalFill">Наполнение портала</button>
+    <button type="button" class="ghost" id="artifacts">Артефакты</button>
   </div>
   <button type="button" id="tryLevel">Попробовать</button>
 </header>
 <div class="workspace">
   <aside class="palette">
+    <div class="history">
+      <button type="button" id="undoStep" aria-label="Отменить" title="Отменить (⌘Z)" disabled>←</button>
+      <button type="button" id="redoStep" aria-label="Повторить" title="Повторить (⇧⌘Z)" disabled>→</button>
+    </div>
     <p>На схему</p>
     <button type="button" class="tool action" data-tool="action"><b>Действие</b><small>Жест игрока</small></button>
     <button type="button" class="tool event" data-tool="event"><b>Событие</b><small>Письмо или сообщение</small></button>
+    <button type="button" class="tool scene" data-tool="scene"><b>Сцена</b><small>Переписка до результата</small></button>
     <div class="gates">
       <button type="button" class="tool gate" data-tool="and" aria-label="И"><span>И</span></button>
       <button type="button" class="tool gate" data-tool="or" aria-label="Или"><span>Или</span></button>
@@ -149,6 +239,7 @@
   <aside class="side" id="side"></aside>
 </div>
 <script src="/admin/level-file.js"></script>
+<script src="/js/portal-data.js"></script>
 <script src="/admin/levels/invoice-fraud.js"></script>
 <script>
 const KEY = "nord-construct-v1";
@@ -177,6 +268,21 @@ const seedPeople = [
 let levelId = "";
 let state = load();
 let selected = null;
+let selection = [];
+let past = [];
+let future = [];
+let historyLock = false;
+let historyCoalesce = false;
+let historyAt = 0;
+let artifactDraft = { number: "", mode: "list", pick: "", supplier: "", inn: "", bank: "", bik: "", ks: "", rs: "", services: [{ name: "", cost: "" }], inDownloads: false };
+let artifactOpen = false;
+let portalOpen = false;
+let setupOpen = false;
+let directoryFind = "";
+let portalEdit = null;
+let portalFind = { invoice: "", contractor: "" };
+let artifactTab = "files";
+let fileDraft = { name: "", format: "pdf", inDownloads: false };
 let drag = null;
 let directoryEdit = null;
 
@@ -211,6 +317,24 @@ function snapshot() {
   return JSON.parse(JSON.stringify(state));
 }
 
+function readScratch() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || "");
+    if (saved && Array.isArray(saved.people) && Array.isArray(saved.nodes)) return saved;
+  } catch (err) { /* пустое поле */ }
+  return null;
+}
+
+function sameWork(left, right) {
+  const ids = (list) => new Set((list || []).map((node) => node && node.id).filter(Boolean));
+  const a = ids(left && left.nodes);
+  const b = ids(right && right.nodes);
+  if (!a.size && !b.size) return true;
+  let shared = 0;
+  a.forEach((id) => { if (b.has(id)) shared += 1; });
+  return shared > 0 && (shared === a.size || shared === b.size);
+}
+
 function load() {
   const query = new URLSearchParams(location.search);
   if (query.get("new") === "1") {
@@ -219,20 +343,23 @@ function load() {
     localStorage.setItem(KEY, JSON.stringify(blank));
     return blank;
   }
+  const scratch = readScratch();
   const requested = query.get("level") || "";
   if (requested) {
     const found = readLevels().find((item) => item.id === requested && item.diagram);
     if (found) {
       levelId = found.id;
+      if (scratch && (scratch.openedLevel === requested || sameWork(scratch, found.diagram))) {
+        scratch.openedLevel = levelId;
+        return withSettings(scratch);
+      }
       const diagram = withSettings(JSON.parse(JSON.stringify(found.diagram)));
+      diagram.openedLevel = levelId;
       localStorage.setItem(KEY, JSON.stringify(diagram));
       return diagram;
     }
   }
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || "");
-    if (saved && Array.isArray(saved.people) && Array.isArray(saved.nodes)) return withSettings(saved);
-  } catch (err) { /* пустое поле */ }
+  if (scratch) return withSettings(scratch);
   return withSettings({ next: 1, people: seedPeople, nodes: [], edges: [], person: null });
 }
 
@@ -241,7 +368,7 @@ function saveLevel() {
   const name = input.value.trim() || "Без названия";
   input.value = name;
   const list = readLevels();
-  const diagram = snapshot();
+  const diagram = diagramSnapshot();
   const now = Date.now();
   if (!levelId || !list.some((item) => item.id === levelId)) {
     levelId = `lvl${now.toString(36)}`;
@@ -264,6 +391,9 @@ function withSettings(saved) {
   const settings = saved.settings && typeof saved.settings === "object" ? saved.settings : {};
   if (!String(settings.vpnCode || "").trim()) settings.vpnCode = "NORD-VPN-19";
   if (!String(settings.portalPassword || "").trim()) settings.portalPassword = "Welcome2026!";
+  settings.portalStart = settings.portalStart === true;
+  settings.vpnCodeSet = settings.vpnCodeSet === true;
+  settings.vpnOn = settings.vpnOn === true;
   saved.settings = settings;
   const lanes = saved.lanes && typeof saved.lanes === "object" ? saved.lanes : {};
   saved.lanes = {
@@ -271,11 +401,138 @@ function withSettings(saved) {
     work: Math.max(LANE_MIN, Number(lanes.work) || 260),
     noise: Math.max(LANE_MIN, Number(lanes.noise) || 260)
   };
+  const portal = saved.portal && typeof saved.portal === "object" ? saved.portal : {};
+  saved.portal = {
+    invoices: Array.isArray(portal.invoices) ? portal.invoices : [],
+    contractors: Array.isArray(portal.contractors) ? portal.contractors : [],
+    hiddenInvoices: Array.isArray(portal.hiddenInvoices) ? portal.hiddenInvoices : [],
+    hiddenContractors: Array.isArray(portal.hiddenContractors) ? portal.hiddenContractors : [],
+    invoiceEdits: portal.invoiceEdits && typeof portal.invoiceEdits === "object" && !Array.isArray(portal.invoiceEdits) ? portal.invoiceEdits : {},
+    contractorEdits: portal.contractorEdits && typeof portal.contractorEdits === "object" && !Array.isArray(portal.contractorEdits) ? portal.contractorEdits : {}
+  };
+  saved.portal.contractors.forEach((item, index) => {
+    if (item && !item.id) item.id = contractorKey(item, index);
+  });
+  saved.artifacts = Array.isArray(saved.artifacts) ? saved.artifacts : [];
   return saved;
 }
 
+function diagramSnapshot() {
+  const copy = snapshot();
+  delete copy.openedLevel;
+  return copy;
+}
+
 function save() {
+  if (levelId) state.openedLevel = levelId;
   localStorage.setItem(KEY, JSON.stringify(state));
+  if (levelId) {
+    const list = readLevels();
+    const item = list.find((entry) => entry.id === levelId);
+    if (item) {
+      item.diagram = diagramSnapshot();
+      item.savedAt = Date.now();
+      writeLevels(list);
+    }
+  }
+  remember();
+}
+
+function historySignature() {
+  return JSON.stringify(diagramSnapshot());
+}
+
+function isTyping(target) {
+  const field = target && target.closest ? target.closest("input, textarea, select, [contenteditable]") : null;
+  if (!field) return false;
+  if (field.tagName === "INPUT") {
+    const type = (field.type || "text").toLowerCase();
+    if (["button", "checkbox", "radio", "file", "submit", "reset", "color", "range", "hidden"].includes(type)) return false;
+  }
+  if (field.tagName === "SELECT") return false;
+  return true;
+}
+
+function remember() {
+  if (historyLock) return;
+  const snap = historySignature();
+  const now = Date.now();
+  const coalesce = isTyping(document.activeElement);
+  if (past[past.length - 1] === snap) {
+    historyAt = now;
+    return;
+  }
+  if (coalesce && historyCoalesce && now - historyAt < 800) past[past.length - 1] = snap;
+  else {
+    past.push(snap);
+    if (past.length > 100) past.shift();
+    future = [];
+  }
+  historyCoalesce = coalesce;
+  historyAt = now;
+  paintHistory();
+}
+
+function paintHistory() {
+  const undoButton = document.getElementById("undoStep");
+  const redoButton = document.getElementById("redoStep");
+  if (undoButton) undoButton.disabled = past.length < 2;
+  if (redoButton) redoButton.disabled = !future.length;
+}
+
+function applyHistory(raw) {
+  historyLock = true;
+  const data = withSettings(JSON.parse(raw));
+  if (levelId) data.openedLevel = levelId;
+  state = data;
+  directoryEdit = null;
+  selection = selection.filter((item) => item.kind === "node" ? nodeById(item.id) : state.edges.some((edge) => edge.id === item.id));
+  publishSelection();
+  portalOpen = false;
+  artifactOpen = false;
+  setupOpen = false;
+  save();
+  historyLock = false;
+  paint();
+  paintPortal();
+  paintArtifacts();
+  paintSetup();
+  paintHistory();
+}
+
+function undo() {
+  if (past.length < 2) return;
+  historyCoalesce = false;
+  future.push(past.pop());
+  applyHistory(past[past.length - 1]);
+}
+
+function redo() {
+  if (!future.length) return;
+  historyCoalesce = false;
+  past.push(future.pop());
+  applyHistory(past[past.length - 1]);
+}
+
+function isPicked(kind, id) {
+  return selection.some((item) => item.kind === kind && item.id === id);
+}
+
+function publishSelection() {
+  if (selection.length === 1) selected = { kind: selection[0].kind, id: selection[0].id };
+  else if (selection.length > 1) selected = { kind: "multi" };
+  else selected = null;
+}
+
+function choose(items) {
+  selection = items;
+  publishSelection();
+}
+
+function togglePick(kind, id) {
+  if (isPicked(kind, id)) selection = selection.filter((item) => item.kind !== kind || item.id !== id);
+  else selection.push({ kind, id });
+  publishSelection();
 }
 
 function uid(prefix) {
@@ -360,7 +617,12 @@ function setLaneHeight(id, next) {
   paint();
 }
 
+function sceneOutcomes(node) {
+  return node && node.kind === "scene" && Array.isArray(node.outcomes) && node.outcomes.length ? node.outcomes : [];
+}
+
 function hasPins(node) {
+  if (sceneOutcomes(node).length) return true;
   return !!(node && node.kind === "action" && (node.variants || []).length);
 }
 
@@ -369,6 +631,8 @@ function needsElse(node) {
 }
 
 function pinList(node) {
+  const outcomes = sceneOutcomes(node);
+  if (outcomes.length) return outcomes.map((outcome) => ({ id: outcome.id, name: outcome.name || "Исход" }));
   if (!hasPins(node)) return [];
   const pins = [...node.variants];
   if (needsElse(node)) pins.push({ id: "else", name: "Иначе" });
@@ -378,13 +642,18 @@ function pinList(node) {
 function pinPoint(node, pinId) {
   const pins = pinList(node);
   const index = Math.max(0, pins.findIndex((pin) => pin.id === (pinId || "else")));
+  if (node.kind === "scene" && pins.length) {
+    const head = 72;
+    const step = (node.h - head) / pins.length;
+    return { x: node.x + node.w, y: node.y + head + step * index + step / 2, side: "right" };
+  }
   const step = node.h / (pins.length + 1);
   return { x: node.x + node.w, y: node.y + step * (index + 1), side: "right" };
 }
 
 function nearestPin(node, y) {
   const pins = pinList(node);
-  let best = "else";
+  let best = pins[0] ? pins[0].id : "else";
   let bestD = Infinity;
   pins.forEach((pin) => {
     const dist = Math.abs(pinPoint(node, pin.id).y - y);
@@ -394,9 +663,17 @@ function nearestPin(node, y) {
 }
 
 function clampNode(node) {
-  node.w = node.kind === "gate" ? 92 : 210;
   const pins = pinList(node).length;
-  node.h = node.kind === "gate" ? 92 : Math.max(96, Math.min(200, 34 + pins * 26));
+  if (node.kind === "gate") {
+    node.w = 92;
+    node.h = 92;
+  } else if (node.kind === "scene") {
+    node.w = 360;
+    node.h = pins ? 72 + pins * 36 : 108;
+  } else {
+    node.w = 210;
+    node.h = Math.max(96, Math.min(280, 34 + pins * 26));
+  }
   node.x = Math.max(168, node.x);
   const layout = laneLayout();
   node.y = Math.max(8, Math.min(layout.total - node.h - 8, node.y));
@@ -425,7 +702,7 @@ function addNode(kind, extra, at) {
   }, extra || {});
   clampNode(node);
   state.nodes.push(node);
-  selected = { kind: "node", id: node.id };
+  choose([{ kind: "node", id: node.id }]);
   save();
   paint();
 }
@@ -435,7 +712,14 @@ function nodeById(id) {
 }
 
 const PC_ACTS = [["boot", "Включил компьютер"]];
-const PORTAL_ACTS = [["password", "Поменял пароль"], ["sessions", "Завершил все сессии"], ["login", "Авторизовался на портале"]];
+const PORTAL_ACTS = [
+  ["login", "Авторизовался на портале"],
+  ["password", "Поменял пароль"],
+  ["sessions", "Завершил все сессии"],
+  ["check", "Проверка контрагента"],
+  ["add", "Добавление контрагента"],
+  ["pay", "Оплата счёта"]
+];
 
 function actTitle(list, id) {
   const found = list.find((item) => item[0] === id);
@@ -445,7 +729,26 @@ function actTitle(list, id) {
 const ACTION_KINDS = [["vpn", "VPN"], ["pc", "ПК"], ["portal", "Портал"], ["mail", "Почта"], ["message", "Сообщение"]];
 
 function blankPart(type) {
-  return { type, vpnOn: true, act: type === "portal" ? "login" : "boot", to: "", cc: "", subject: "", summary: "" };
+  return {
+    type,
+    vpnOn: true,
+    act: type === "portal" ? "login" : "boot",
+    to: "",
+    cc: "",
+    subject: "",
+    summary: "",
+    contractor: "",
+    ok: true,
+    partyName: "",
+    inn: "",
+    bank: "",
+    bik: "",
+    ks: "",
+    rs: "",
+    artifact: "",
+    paid: true,
+    files: []
+  };
 }
 
 function partsOf(owner) {
@@ -459,7 +762,18 @@ function partsOf(owner) {
       to: owner.to || "",
       cc: owner.cc || "",
       subject: owner.subject || "",
-      summary: owner.summary || ""
+      summary: owner.summary || "",
+      contractor: owner.contractor || "",
+      ok: owner.ok !== false,
+      partyName: owner.partyName || "",
+      inn: owner.inn || "",
+      bank: owner.bank || "",
+      bik: owner.bik || "",
+      ks: owner.ks || "",
+      rs: owner.rs || "",
+      artifact: owner.artifact || "",
+      paid: owner.paid !== false,
+      files: Array.isArray(owner.files) ? owner.files.slice() : []
     }];
   }
   return [];
@@ -474,7 +788,12 @@ function kindTitle(part) {
   if (!part) return "Действие";
   if (part.type === "vpn") return part.vpnOn === false ? "VPN выключен" : "VPN включён";
   if (part.type === "pc") return "ПК";
-  if (part.type === "portal") return actTitle(PORTAL_ACTS, part.act || "login");
+  if (part.type === "portal") {
+    if (part.act === "check") return part.ok === false ? "Контрагент не проверен" : "Проверка контрагента";
+    if (part.act === "add") return "Добавление контрагента";
+    if (part.act === "pay") return part.paid === false ? "Счёт не оплачен" : "Оплата счёта";
+    return actTitle(PORTAL_ACTS, part.act || "login");
+  }
   if (part.type === "message") return "Сообщение";
   return part.subject || "Письмо";
 }
@@ -506,7 +825,33 @@ function titleOf(node) {
     return kindTitle(parts[0]);
   }
   if (node.kind === "event" && node.type === "mail") return node.subject ? node.subject : "Письмо";
+  if (node.kind === "scene") return node.subject ? node.subject : "Сцена";
   return "Сообщение";
+}
+
+function portalSubject(part) {
+  if (!part) return "";
+  if (part.act === "check") {
+    const found = artifactCatalog().find((item) => item.pick === part.contractor);
+    return found ? (found.name || "") : "";
+  }
+  if (part.act === "add") return part.partyName || "";
+  if (part.act === "pay") {
+    const found = (state.artifacts || []).find((item) => item.id === part.artifact);
+    return found ? artifactFileName(found) : "";
+  }
+  return "";
+}
+
+function partDetail(part) {
+  if (!part) return "";
+  if (part.type === "vpn") return "Флаг сети";
+  if (part.type === "pc") return actTitle(PC_ACTS, part.act);
+  if (part.type === "portal") return portalSubject(part);
+  if (part.type === "mail") return [personName(part.to), part.subject].filter((item) => item && item !== "не выбран").join(" · ");
+  const bits = [personName(part.to)];
+  if (part.summary) bits.push(part.summary);
+  return bits.filter((item) => item && item !== "не выбран").join(" · ");
 }
 
 function detailOf(node) {
@@ -515,10 +860,8 @@ function detailOf(node) {
     const parts = partsOf(node);
     if ((node.variants || []).length) return "";
     if (parts.length > 1) return parts.map(kindTitle).join(" · ");
+    if (parts.length === 1) return partDetail(parts[0]);
   }
-  if (node.kind === "action" && node.type === "vpn") return "Флаг сети";
-  if (node.kind === "action" && node.type === "pc") return actTitle(PC_ACTS, node.act);
-  if (node.kind === "action" && node.type === "portal") return actTitle(PORTAL_ACTS, node.act);
   if (node.kind === "action" && node.type === "mail") {
     const bits = [personName(node.to), node.subject].filter((part) => part && part !== "не выбран");
     if ((node.variants || []).length) bits.push(`${node.variants.length} вар.`);
@@ -529,6 +872,19 @@ function detailOf(node) {
     return `${personName(node.to)}${count ? " · " + count + " вар." : node.summary ? " · " + node.summary : ""}`;
   }
   if (node.kind === "event" && node.type === "mail") return eventDetail(node, [personName(node.from), node.subject]);
+  if (node.kind === "event" && node.type === "message") return eventDetail(node, [personName(node.from), messagePlaceName(node.room)]);
+  if (node.kind === "scene") {
+    const bits = [personName(node.from)];
+    const owners = (node.outcomes || []).length ? node.outcomes : [node];
+    const actions = owners.reduce((sum, owner) => sum + (owner.actionGroups || []).reduce((count, group) => count + ((group.actions || []).length), 0), 0);
+    const files = owners.reduce((sum, owner) => sum + ((owner.expectFiles || []).length), 0);
+    if (node.start === "player") bits.push("начинает игрок");
+    if ((node.outcomes || []).length) bits.push(`выходы: ${node.outcomes.length}`);
+    if (files) bits.push(`ждёт файлов: ${files}`);
+    if (actions) bits.push(`в исходах: ${actions}`);
+    if ((node.tasks || []).length) bits.push(`задачи: ${node.tasks.length}`);
+    return bits.filter((part) => part && part !== "не выбран").join(" · ");
+  }
   return eventDetail(node, [personName(node.from), node.text ? node.text.slice(0, 42) : ""]);
 }
 
@@ -541,13 +897,23 @@ function eventDetail(node, bits) {
 function definedTasks() {
   const list = [];
   state.nodes.forEach((node) => {
-    if (node.kind !== "event") return;
+    if (node.kind !== "event" && node.kind !== "scene") return;
     (node.tasks || []).forEach((task) => {
       const name = String(task.title || "").trim() || "Без названия";
       list.push({ id: task.id, label: `${name} · ${titleOf(node)}` });
     });
   });
   return list;
+}
+
+function forgetAction(id) {
+  state.nodes.forEach((node) => {
+    const lists = [node.actionGroups || []];
+    (node.outcomes || []).forEach((outcome) => lists.push(outcome.actionGroups || []));
+    lists.forEach((groups) => groups.forEach((group) => {
+      group.actions = (group.actions || []).filter((item) => item !== id);
+    }));
+  });
 }
 
 function forgetTask(id) {
@@ -564,7 +930,7 @@ function forgetTask(id) {
 
 function paintCredits(parent, owner, key) {
   const tasks = definedTasks();
-  parent.append(Object.assign(document.createElement("p"), { textContent: tasks.length ? "Отметьте задачи, которые здесь закрываются." : "Сначала добавьте задачи на событиях. Здесь их можно будет зачесть." }));
+  parent.append(Object.assign(document.createElement("p"), { textContent: tasks.length ? "Отметьте задачи, которые здесь закрываются." : "Сначала добавьте задачи на событиях или сценах. Здесь их можно будет зачесть." }));
   if (!tasks.length) return;
   owner[key] = Array.isArray(owner[key]) ? owner[key] : [];
   const box = document.createElement("div");
@@ -591,7 +957,7 @@ function paint() {
   state.nodes.forEach((node) => {
     clampNode(node);
     const card = document.createElement("article");
-    card.className = `node ${node.kind === "action" ? "action" : node.lane}${node.kind === "gate" ? " gate" : ""}${node.kind === "event" ? " event" : ""}${selected && selected.kind === "node" && selected.id === node.id ? " pick" : ""}`;
+    card.className = `node ${node.kind === "action" ? "action" : node.lane}${node.kind === "gate" ? " gate" : ""}${node.kind === "event" ? " event" : ""}${node.kind === "scene" ? " scene" : ""}${isPicked("node", node.id) ? " pick" : ""}`;
     card.style.left = `${node.x}px`;
     card.style.top = `${node.y}px`;
     card.style.width = `${node.w}px`;
@@ -609,6 +975,9 @@ function paint() {
       if (node.kind === "event") {
         card.appendChild(Object.assign(document.createElement("b"), { className: "tag", textContent: node.type === "message" ? "Сообщение" : "Почта" }));
       }
+      if (node.kind === "scene") {
+        card.appendChild(Object.assign(document.createElement("b"), { className: "tag", textContent: "Сцена" }));
+      }
       pinList(node).forEach((pin) => {
         const dot = document.createElement("i");
         dot.className = `pin${pin.id === "else" ? " else" : ""}`;
@@ -623,14 +992,25 @@ function paint() {
     card.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       event.stopPropagation();
-      const ontoEdge = selected && selected.kind === "edge" ? selected.id : "";
-      selected = { kind: "node", id: node.id };
-      nodesEl.querySelectorAll(".node").forEach((item) => item.classList.toggle("pick", item.dataset.id === node.id));
-      if (!ontoEdge) paintSide();
+      const ontoEdge = selection.length === 1 && selection[0].kind === "edge" ? selection[0].id : "";
+      const scenePick = selection.length === 1 && selection[0].kind === "node" ? nodeById(selection[0].id) : null;
+      const ontoScene = scenePick && scenePick.kind === "scene" && scenePick.id !== node.id && (node.kind === "action" || node.kind === "scene") ? scenePick.id : "";
       const pinEl = event.target.closest(".pin");
-      if (pinEl) startLink(event, node.id, pinEl.dataset.pin);
-      else if (nearEdge(event, card) && !hasPins(node)) startLink(event, node.id, "");
-      else startMove(event, node, ontoEdge);
+      if (pinEl || (nearEdge(event, card) && !hasPins(node))) {
+        choose([{ kind: "node", id: node.id }]);
+        paintSide();
+        startLink(event, node.id, pinEl ? pinEl.dataset.pin : "");
+        return;
+      }
+      if (event.shiftKey) {
+        togglePick("node", node.id);
+        paint();
+        return;
+      }
+      if (!ontoEdge && !ontoScene && !isPicked("node", node.id)) choose([{ kind: "node", id: node.id }]);
+      nodesEl.querySelectorAll(".node").forEach((item) => item.classList.toggle("pick", isPicked("node", item.dataset.id)));
+      if (!ontoEdge && !ontoScene) paintSide();
+      startMove(event, node, ontoEdge, ontoScene);
     });
     nodesEl.appendChild(card);
   });
@@ -652,44 +1032,140 @@ function point(event) {
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
 
-function startMove(event, node, ontoEdge) {
+function sceneOfGroup(groupId) {
+  return state.nodes.find((node) => node.kind === "scene" && [node].concat(sceneOutcomes(node)).some((owner) => (owner.actionGroups || []).some((group) => group.id === groupId))) || null;
+}
+
+function sceneHolds(host, id, seen) {
+  if (!host || host.kind !== "scene" || seen[host.id]) return false;
+  seen[host.id] = true;
+  return [host].concat(sceneOutcomes(host)).some((owner) => (owner.actionGroups || []).some((group) => (group.actions || []).some((item) => item === id || sceneHolds(nodeById(item), id, seen))));
+}
+
+function placeAction(scene, actionId, groupId) {
+  const piece = nodeById(actionId);
+  if (!piece || (piece.kind !== "action" && piece.kind !== "scene")) return false;
+  if (piece.kind === "scene" && (piece.id === scene.id || sceneHolds(piece, scene.id, {}))) return false;
+  let target = null;
+  [scene].concat(sceneOutcomes(scene)).forEach((owner) => {
+    (owner.actionGroups || []).forEach((group) => {
+      group.actions = (group.actions || []).filter((id) => id !== actionId);
+      if (group.id === groupId) target = group;
+    });
+  });
+  if (!target) return false;
+  target.actions.push(actionId);
+  return true;
+}
+
+function slotAt(event) {
+  return [...document.querySelectorAll(".drop[data-group]")].find((slot) => {
+    const rect = slot.getBoundingClientRect();
+    return event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
+  }) || null;
+}
+
+function dragActionChip(event, actionId) {
+  const ghost = document.createElement("div");
+  ghost.className = "tool drag-ghost action";
+  ghost.append(Object.assign(document.createElement("b"), { textContent: titleOf(nodeById(actionId)) }));
+  document.body.appendChild(ghost);
+  const move = (ev) => {
+    ghost.style.left = `${ev.clientX}px`;
+    ghost.style.top = `${ev.clientY}px`;
+    const slot = slotAt(ev);
+    document.querySelectorAll(".drop[data-group]").forEach((item) => item.classList.toggle("over", item === slot));
+  };
+  const up = (ev) => {
+    document.removeEventListener("pointermove", move);
+    document.removeEventListener("pointerup", up);
+    ghost.remove();
+    const slot = slotAt(ev);
+    const scene = slot && sceneOfGroup(slot.dataset.group);
+    if (scene && placeAction(scene, actionId, slot.dataset.group)) save();
+    paint();
+  };
+  document.addEventListener("pointermove", move);
+  document.addEventListener("pointerup", up);
+  move(event);
+}
+
+function startMove(event, node, ontoEdge, ontoScene) {
+  const picked = selection.filter((item) => item.kind === "node").map((item) => nodeById(item.id)).filter(Boolean);
+  const moving = !ontoEdge && !ontoScene && picked.some((item) => item.id === node.id) ? picked : [node];
   const origin = point(event);
-  const home = { x: node.x, y: node.y };
+  const homes = moving.map((item) => ({ node: item, x: item.x, y: item.y }));
   const card = nodesEl.querySelector(`[data-id="${node.id}"]`);
   try { card.setPointerCapture(event.pointerId); } catch (err) { /* указатель уже отпущен */ }
-  function overSlot(ev) {
-    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
-    return !!(ontoEdge && hit && hit.closest(".drop"));
+  const ghost = (node.kind === "action" || node.kind === "scene") && moving.length === 1 ? document.createElement("div") : null;
+  if (ghost) {
+    ghost.className = "tool drag-ghost action";
+    ghost.append(Object.assign(document.createElement("b"), { textContent: titleOf(node) }));
+    ghost.hidden = true;
+    document.body.appendChild(ghost);
+  }
+  function dropTarget(ev) {
+    const slot = (node.kind === "action" || node.kind === "scene") && moving.length === 1 ? slotAt(ev) : null;
+    if (slot) return { kind: "slot", drop: slot };
+    if (!(ontoEdge && moving.length === 1)) return null;
+    const stack = document.elementsFromPoint(ev.clientX, ev.clientY);
+    for (const el of stack) {
+      const host = el.closest && el.closest(".node");
+      if (host && host.dataset.id === node.id) continue;
+      const drop = el.closest && el.closest(".drop");
+      if (drop && !drop.dataset.group) return { kind: "edge", drop };
+      if (host) return null;
+    }
+    return null;
   }
   function move(ev) {
-    const slot = document.querySelector(".drop");
-    const over = overSlot(ev);
-    if (slot) slot.classList.toggle("over", over);
-    if (over) return;
+    const target = dropTarget(ev);
+    document.querySelectorAll(".drop").forEach((slot) => slot.classList.toggle("over", !!(target && target.drop === slot)));
+    if (ghost) {
+      ghost.hidden = !target || target.kind !== "slot";
+      ghost.style.left = `${ev.clientX}px`;
+      ghost.style.top = `${ev.clientY}px`;
+    }
+    if (target) return;
     const now = point(ev);
-    node.x = home.x + now.x - origin.x;
-    node.y = home.y + now.y - origin.y;
-    card.style.left = `${node.x}px`;
-    card.style.top = `${node.y}px`;
+    homes.forEach((home) => {
+      home.node.x = home.x + now.x - origin.x;
+      home.node.y = home.y + now.y - origin.y;
+      const item = nodesEl.querySelector(`[data-id="${home.node.id}"]`);
+      if (!item) return;
+      item.style.left = `${home.node.x}px`;
+      item.style.top = `${home.node.y}px`;
+    });
     paintWires();
   }
   function up(ev) {
     card.removeEventListener("pointermove", move);
     card.removeEventListener("pointerup", up);
-    if (overSlot(ev)) {
-      node.x = home.x;
-      node.y = home.y;
+    if (ghost) ghost.remove();
+    const target = dropTarget(ev);
+    if (target) {
+      homes.forEach((home) => { home.node.x = home.x; home.node.y = home.y; });
+      if (target.kind === "slot") {
+        const scene = sceneOfGroup(target.drop.dataset.group);
+        if (scene && placeAction(scene, node.id, target.drop.dataset.group)) choose([{ kind: "node", id: scene.id }]);
+        else choose([{ kind: "node", id: scene ? scene.id : ontoScene }]);
+        save();
+        paint();
+        return;
+      }
       const edge = state.edges.find((item) => item.id === ontoEdge);
       if (edge && node.kind !== "gate" && node.id !== edge.from && node.id !== edge.to) {
         edge.mode = "unless";
         edge.cancel = node.id;
+        if (hasPins(node)) edge.cancelPins = pinList(node).map((pin) => pin.id);
+        else delete edge.cancelPins;
       }
-      selected = edge ? { kind: "edge", id: edge.id } : selected;
+      choose(edge ? [{ kind: "edge", id: edge.id }] : selection.slice());
       save();
       paint();
       return;
     }
-    clampNode(node);
+    moving.forEach(clampNode);
     save();
     paint();
   }
@@ -980,10 +1456,18 @@ function delayText(seconds) {
 }
 
 function chipText(edge) {
+  if (edge.off) return "неактивна";
   const time = delayText(edge.delay);
   if (edge.mode !== "unless" || !edge.cancel) return time;
   const node = nodeById(edge.cancel);
-  return `${time}, если не «${node ? titleOf(node) : "карточка"}»`;
+  if (!node) return `${time}, если не карточка`;
+  const pins = pinList(node);
+  if (!pins.length) return `${time}, если не «${titleOf(node)}»`;
+  const watched = Array.isArray(edge.cancelPins) ? edge.cancelPins : pins.map((pin) => pin.id);
+  const names = pins.filter((pin) => watched.includes(pin.id)).map((pin) => variantTitle(pin));
+  if (!names.length) return time;
+  if (names.length === pins.length) return `${time}, если не «${titleOf(node)}»`;
+  return `${time}, если не ${names.map((name) => `«${name}»`).join(", ")}`;
 }
 
 function midAlong(points) {
@@ -1036,22 +1520,27 @@ function paintWires() {
   chips.replaceChildren();
   handles.replaceChildren();
   const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
-  defs.innerHTML = `<marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1b2a4a"></path></marker>`;
+  defs.innerHTML = `<marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#1b2a4a"></path></marker><marker id="arrow-off" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#8b93a7"></path></marker>`;
   wires.appendChild(defs);
   state.edges.forEach((edge) => {
     const points = pointsOf(edge);
     if (points.length < 2) return;
     const drawn = lineOf(points);
-    const picked = selected && selected.kind === "edge" && selected.id === edge.id;
+    const picked = isPicked("edge", edge.id);
     const hit = document.createElementNS("http://www.w3.org/2000/svg", "path");
     hit.setAttribute("d", drawn);
     hit.classList.add("hit");
     hit.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
       event.stopPropagation();
+      if (event.shiftKey) {
+        togglePick("edge", edge.id);
+        paint();
+        return;
+      }
+      choose([{ kind: "edge", id: edge.id }]);
       const origin = point(event);
       const seg = nearestSegment(points, origin.x, origin.y);
-      selected = { kind: "edge", id: edge.id };
       let moved = false;
       track((ev) => {
         const now = point(ev);
@@ -1063,22 +1552,25 @@ function paintWires() {
     });
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", drawn);
-    path.setAttribute("marker-end", "url(#arrow)");
+    path.setAttribute("marker-end", edge.off ? "url(#arrow-off)" : "url(#arrow)");
     path.style.pointerEvents = "none";
+    if (edge.off) path.classList.add("off");
     if (picked) path.classList.add("pick");
     wires.append(hit, path);
     const spot = midAlong(points);
     const target = nodeById(edge.to);
-    if (!(target && target.kind === "action")) {
+    if (!(target && target.kind === "action") || edge.off) {
     const chip = document.createElement("button");
     chip.type = "button";
-    chip.className = `delay${edge.mode === "unless" && edge.cancel ? " unless" : ""}${picked ? " pick" : ""}`;
+    chip.className = `delay${edge.off ? " off" : ""}${edge.mode === "unless" && edge.cancel ? " unless" : ""}${picked ? " pick" : ""}`;
     chip.textContent = chipText(edge);
     chip.style.left = `${spot.x}px`;
     chip.style.top = `${spot.y}px`;
     chip.addEventListener("pointerdown", (event) => {
       event.stopPropagation();
-      selected = { kind: "edge", id: edge.id };
+      if (event.button !== 0) return;
+      if (event.shiftKey) togglePick("edge", edge.id);
+      else choose([{ kind: "edge", id: edge.id }]);
       paint();
     });
     chips.appendChild(chip);
@@ -1146,6 +1638,20 @@ function field(title, control) {
   return label;
 }
 
+const MESSAGE_PLACES = [
+  ["", "Личные сообщения"],
+  ["c-general", "#общий"],
+  ["c-sales", "#продажи"],
+  ["c-projects", "#проектный-офис"],
+  ["c-it", "#it"],
+  ["c-hr", "#кадры"]
+];
+
+function messagePlaceName(id) {
+  const found = MESSAGE_PLACES.find((item) => item[0] === id);
+  return found ? found[1] : "Личные сообщения";
+}
+
 function selectPeople(value, allowEmpty) {
   const select = document.createElement("select");
   if (!allowEmpty) select.appendChild(new Option("Выберите", ""));
@@ -1157,13 +1663,19 @@ function selectPeople(value, allowEmpty) {
 
 function paintSide() {
   side.replaceChildren();
-  if (selected && selected.kind === "person") {
-    directoryEdit = selected.id;
-    selected = { kind: "setup" };
-  }
   document.querySelector(".workspace").classList.toggle("has-side", !!selected);
-  document.getElementById("setup").classList.toggle("on", !!(selected && selected.kind === "setup"));
+  document.getElementById("setup").classList.toggle("on", setupOpen);
+  document.getElementById("portalFill").classList.toggle("on", portalOpen);
+  document.getElementById("artifacts").classList.toggle("on", artifactOpen);
   if (!selected) return;
+  if (selected.kind === "multi") {
+    side.append(Object.assign(document.createElement("h2"), { textContent: "Выбрано" }));
+    side.append(Object.assign(document.createElement("p"), { textContent: `${selection.length} объектов. Их можно передвинуть или удалить вместе.` }));
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить" });
+    remove.addEventListener("click", deleteSelection);
+    side.appendChild(remove);
+    return;
+  }
   if (selected.kind === "edge") {
     const edge = state.edges.find((item) => item.id === selected.id);
     side.append(Object.assign(document.createElement("h2"), { textContent: "Связь" }));
@@ -1171,6 +1683,14 @@ function paintSide() {
     const fromNode = nodeById(edge.from);
     const pinName = hasPins(fromNode) ? (pinList(fromNode).find((pin) => pin.id === (edge.fromPin || "else")) || {}).name : "";
     side.append(Object.assign(document.createElement("p"), { textContent: `${titleOf(fromNode)}${pinName ? " · " + pinName : ""} → ${titleOf(nodeById(edge.to))}` }));
+    const toggle = Object.assign(document.createElement("button"), { type: "button", className: edge.off ? "on" : "ghost", textContent: edge.off ? "Сделать активной" : "Сделать неактивной" });
+    toggle.addEventListener("click", () => {
+      edge.off = !edge.off;
+      save();
+      paint();
+    });
+    side.appendChild(toggle);
+    side.append(Object.assign(document.createElement("p"), { textContent: edge.off ? "В прогоне по этой стрелке ничего не идёт. Если у карточки не осталось других входов, она начинается сама." : "В прогоне стрелка работает как обычно." }));
     const target = nodeById(edge.to);
     if (target && target.kind === "action") {
       side.append(Object.assign(document.createElement("p"), { textContent: "К действию стрелка приходит сразу. Время здесь не задаётся: игрок может сделать действие, как только до него дошла схема." }));
@@ -1189,7 +1709,10 @@ function paintSide() {
       button.className = (edge.mode === "unless" ? "unless" : "after") === id ? "on" : "ghost";
       button.addEventListener("click", () => {
         edge.mode = id === "unless" ? "unless" : "";
-        if (edge.mode !== "unless") edge.cancel = "";
+        if (edge.mode !== "unless") {
+          edge.cancel = "";
+          delete edge.cancelPins;
+        }
         save();
         paint();
       });
@@ -1203,11 +1726,39 @@ function paintSide() {
       if (cancel) {
         slot.append(Object.assign(document.createElement("b"), { textContent: titleOf(cancel) }), Object.assign(document.createElement("small"), { textContent: detailOf(cancel) }));
         const clear = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Убрать" });
-        clear.addEventListener("click", () => { edge.cancel = ""; save(); paint(); });
+        clear.addEventListener("click", () => { edge.cancel = ""; delete edge.cancelPins; save(); paint(); });
         slot.appendChild(clear);
-      } else slot.textContent = "Перетащите сюда действие или событие со схемы";
+      } else slot.textContent = "Перетащите сюда карточку со схемы";
       side.appendChild(field("Отменяет стрелку", slot));
-      side.append(Object.assign(document.createElement("p"), { textContent: "Срок считается от начала стрелки. Если эта карточка успела сработать, дальше по стрелке ничего не идёт." }));
+      const pins = pinList(cancel);
+      if (cancel && pins.length) {
+        const watched = Array.isArray(edge.cancelPins) ? edge.cancelPins.filter((id) => pins.some((pin) => pin.id === id)) : pins.map((pin) => pin.id);
+        const box = document.createElement("div");
+        box.className = "credits";
+        pins.forEach((pin) => {
+          const label = document.createElement("label");
+          label.className = "check";
+          const input = Object.assign(document.createElement("input"), { type: "checkbox" });
+          input.checked = watched.includes(pin.id);
+          input.addEventListener("change", () => {
+            const current = Array.isArray(edge.cancelPins) ? edge.cancelPins.slice() : pins.map((item) => item.id);
+            edge.cancelPins = input.checked ? current.concat(pin.id).filter((id, index, list) => list.indexOf(id) === index) : current.filter((id) => id !== pin.id);
+            save();
+            paint();
+          });
+          label.append(input, document.createTextNode(variantTitle(pin)));
+          box.appendChild(label);
+        });
+        side.append(Object.assign(document.createElement("b"), { className: "outcome-label", textContent: "Эти исходы не должны случиться" }), box);
+        const note = watched.length
+          ? "Стрелка пойдёт дальше, если до конца срока не случится ни один из отмеченных исходов."
+          : "Ничего не отмечено. Это действие стрелку не отменит: по окончании срока она всё равно пойдёт дальше.";
+        side.append(Object.assign(document.createElement("p"), { textContent: note }));
+      } else if (cancel) {
+        side.append(Object.assign(document.createElement("p"), { textContent: `Исход один: «${titleOf(cancel)}». Стрелка пойдёт дальше, только если он не случится до конца срока.` }));
+      } else {
+        side.append(Object.assign(document.createElement("p"), { textContent: "Срок считается от начала стрелки. Если выбранный исход успеет случиться, дальше по стрелке ничего не идёт." }));
+      }
     } else {
       side.append(Object.assign(document.createElement("p"), { textContent: "0 — следующий шаг сразу. Иначе он ждёт это игровое время после предыдущего." }));
     }
@@ -1217,15 +1768,15 @@ function paintSide() {
     side.appendChild(remove);
     return;
   }
-  if (selected.kind === "setup") return paintSetup();
   const node = nodeById(selected.id);
   if (!node) return;
-  side.append(Object.assign(document.createElement("h2"), { textContent: node.kind === "action" ? "Действие" : node.kind === "event" ? "Событие" : node.type === "and" ? "Логическое И" : "Логическое Или" }));
+  side.append(Object.assign(document.createElement("h2"), { textContent: node.kind === "action" ? "Действие" : node.kind === "event" ? "Событие" : node.kind === "scene" ? "Сцена" : node.type === "and" ? "Логическое И" : "Логическое Или" }));
   if (node.kind === "gate") {
     side.append(Object.assign(document.createElement("p"), { textContent: node.type === "and" ? "Дальше только если сработали все входящие связи." : "Дальше достаточно любой входящей связи." }));
   }
   if (node.kind === "action") paintAction(node);
   if (node.kind === "event") paintEvent(node);
+  if (node.kind === "scene") paintScene(node);
   const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить" });
   remove.addEventListener("click", () => removeNode(node.id));
   side.appendChild(remove);
@@ -1236,7 +1787,7 @@ function paintAction(node) {
     paintVariants(node);
     return;
   }
-  side.append(Object.assign(document.createElement("p"), { textContent: "Можно отметить несколько типов сразу. Действие сработает, если игрок сделал любой из них." }));
+  side.append(Object.assign(document.createElement("p"), { textContent: "У варианта один тип. Если жест может быть разным, добавьте отдельные варианты: у каждого будет свой выход." }));
   paintKinds(side, node);
   paintCredits(side, node, "doneTasks");
   const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Добавить вариант" });
@@ -1246,32 +1797,27 @@ function paintAction(node) {
 
 function paintKinds(parent, owner) {
   const parts = storedParts(owner);
-  const kinds = document.createElement("div");
-  kinds.className = "kinds";
-  ACTION_KINDS.forEach(([id, title]) => {
-    const label = document.createElement("label");
-    label.className = "check";
-    const box = Object.assign(document.createElement("input"), { type: "checkbox" });
-    box.checked = parts.some((part) => part.type === id);
-    box.addEventListener("change", () => {
-      const list = storedParts(owner);
-      if (box.checked) list.push(blankPart(id));
-      else owner.parts = list.filter((part) => part.type !== id);
-      save();
-      paint();
-    });
-    label.append(box, document.createTextNode(title));
-    kinds.appendChild(label);
+  const select = document.createElement("select");
+  if (parts.length !== 1) select.appendChild(new Option("Выберите", ""));
+  ACTION_KINDS.forEach(([id, title]) => select.appendChild(new Option(title, id)));
+  select.value = parts.length === 1 ? parts[0].type : "";
+  select.addEventListener("change", () => {
+    const id = select.value;
+    if (!id) return;
+    const list = storedParts(owner);
+    const kept = list.find((part) => part.type === id) || blankPart(id);
+    owner.parts = [Object.assign({}, kept, { files: Array.isArray(kept.files) ? kept.files.slice() : [] })];
+    save();
+    paint();
   });
-  parent.appendChild(kinds);
-  if (!parts.length) parent.append(Object.assign(document.createElement("p"), { textContent: "Отметьте хотя бы один тип." }));
-  parts.forEach((part) => parent.appendChild(partFields(part)));
+  parent.appendChild(field("Тип", select));
+  if (parts.length > 1) parent.append(Object.assign(document.createElement("p"), { textContent: "Сейчас на варианте несколько типов. Выберите один — остальные снимутся." }));
+  else if (parts.length === 1) parent.appendChild(partFields(parts[0]));
 }
 
 function partFields(part) {
   const box = document.createElement("div");
   box.className = "part";
-  box.append(Object.assign(document.createElement("b"), { textContent: (ACTION_KINDS.find((item) => item[0] === part.type) || ["", part.type])[1] }));
   if (part.type === "vpn") {
     const row = document.createElement("div");
     row.className = "vpn";
@@ -1292,6 +1838,7 @@ function partFields(part) {
     act.value = part.act;
     act.addEventListener("change", () => { part.act = act.value; save(); paint(); });
     box.appendChild(field("Действие", act));
+    if (part.type === "portal") paintPortalAct(box, part);
     return box;
   }
   const to = selectPeople(part.to, false);
@@ -1308,7 +1855,57 @@ function partFields(part) {
   const about = Object.assign(document.createElement("textarea"), { value: part.summary || "" });
   about.addEventListener("input", () => { part.summary = about.value; save(); });
   box.appendChild(field("Примерное содержание", about));
+  paintAttachments(box, part);
   return box;
+}
+
+function flagChoice(part, key, yes, no) {
+  const row = document.createElement("div");
+  row.className = "vpn";
+  [[true, yes], [false, no]].forEach(([value, title]) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: title });
+    button.className = (part[key] !== false) === value ? "on" : "ghost";
+    button.addEventListener("click", () => { part[key] = value; save(); paint(); });
+    row.appendChild(button);
+  });
+  return row;
+}
+
+function paintPortalAct(box, part) {
+  if (part.act === "check") {
+    const select = document.createElement("select");
+    const catalog = artifactCatalog();
+    select.appendChild(new Option("Выберите контрагента", ""));
+    catalog.forEach((item) => select.appendChild(new Option(`${item.name || "Без названия"}${item.inn ? " · " + item.inn : ""}`, item.pick)));
+    if (part.contractor && !catalog.some((item) => item.pick === part.contractor)) select.appendChild(new Option("Контрагент больше не в списке", part.contractor));
+    select.value = part.contractor || "";
+    select.addEventListener("change", () => { part.contractor = select.value; save(); paint(); });
+    box.appendChild(field("Контрагент", select));
+    box.appendChild(field("Результат", flagChoice(part, "ok", "Проверен", "Не проверен")));
+    box.append(Object.assign(document.createElement("p"), { textContent: "Срабатывает, когда игрок проверяет счёт этого контрагента и портал даёт такой результат. «Проверен» — реквизиты совпали. «Не проверен» — имя нашлось, но данные разошлись." }));
+    return;
+  }
+  if (part.act === "add") {
+    [["partyName", "Наименование"], ["inn", "ИНН"], ["bank", "Банк"], ["bik", "БИК"], ["ks", "к/с"], ["rs", "р/с"]].forEach(([key, title]) => {
+      const input = Object.assign(document.createElement("input"), { value: part[key] || "" });
+      input.addEventListener("input", () => { part[key] = input.value; save(); paintCardsOnly(); });
+      box.appendChild(field(title, input));
+    });
+    box.append(Object.assign(document.createElement("p"), { textContent: "Срабатывает, когда игрок сохраняет контрагента с этими данными. Пустое поле совпадает только с пустым." }));
+    return;
+  }
+  if (part.act === "pay") {
+    const select = document.createElement("select");
+    const bills = (state.artifacts || []).filter((item) => item.kind !== "file");
+    select.appendChild(new Option(bills.length ? "Выберите счёт" : "Счетов в артефактах пока нет", ""));
+    bills.forEach((item) => select.appendChild(new Option(artifactFileName(item), item.id)));
+    if (part.artifact && !bills.some((item) => item.id === part.artifact)) select.appendChild(new Option("Счёт больше не в артефактах", part.artifact));
+    select.value = part.artifact || "";
+    select.addEventListener("change", () => { part.artifact = select.value; save(); paint(); });
+    box.appendChild(field("Счёт", select));
+    box.appendChild(field("Результат", flagChoice(part, "paid", "Оплачен", "Не оплачен")));
+    box.append(Object.assign(document.createElement("p"), { textContent: "«Оплачен» — игрок провёл этот счёт. «Не оплачен» — нажал «Оплатить» по нему, но оплата не прошла, потому что счёт уже проведён." }));
+  }
 }
 
 function addVariant(node) {
@@ -1317,7 +1914,7 @@ function addVariant(node) {
   const variant = {
     id: uid("v"),
     name: "",
-    parts: (carried ? storedParts(node) : [blankPart("mail")]).map((part) => Object.assign({}, part))
+    parts: (carried ? storedParts(node) : [blankPart("mail")]).map((part) => Object.assign({}, part, { files: Array.isArray(part.files) ? part.files.slice() : [] }))
   };
   node.variants.push(variant);
   if (carried) {
@@ -1331,8 +1928,8 @@ function addVariant(node) {
 
 function paintVariants(node) {
   const note = needsElse(node)
-    ? "Каждый блок — отдельный выход, название видно на кружке. «Иначе» появляется, если среди типов есть письмо или сообщение: туда уходит текст, который подошёл по адресату, но не по содержанию."
-    : "Каждый блок — отдельный выход, название видно на кружке. Срабатывает тот выход, который совпал с тем, что сделал игрок.";
+    ? "Каждый блок — один тип и отдельный выход, название видно на кружке. «Иначе» появляется, если тип — письмо или сообщение: туда уходит текст, который подошёл по адресату, но не по содержанию."
+    : "Каждый блок — один тип и отдельный выход, название видно на кружке. Срабатывает тот выход, который совпал с тем, что сделал игрок.";
   side.append(Object.assign(document.createElement("p"), { textContent: note }));
   node.variants.forEach((variant, index) => {
     const box = document.createElement("div");
@@ -1379,9 +1976,17 @@ function paintEvent(node) {
   const from = selectPeople(node.from, false);
   from.addEventListener("change", () => { node.from = from.value; save(); paint(); });
   side.appendChild(field("Отправитель", from));
-  const cc = selectPeople(node.cc, true);
-  cc.addEventListener("change", () => { node.cc = cc.value; save(); });
-  side.appendChild(field("Копия", cc));
+  if (node.type === "message") {
+    const place = document.createElement("select");
+    MESSAGE_PLACES.forEach(([id, title]) => place.appendChild(new Option(title, id)));
+    place.value = MESSAGE_PLACES.some((item) => item[0] === node.room) ? node.room : "";
+    place.addEventListener("change", () => { node.room = place.value; save(); paintCardsOnly(); });
+    side.appendChild(field("Куда", place));
+  } else {
+    const cc = selectPeople(node.cc, true);
+    cc.addEventListener("change", () => { node.cc = cc.value; save(); });
+    side.appendChild(field("Копия", cc));
+  }
   if (node.type !== "message") {
     const subject = Object.assign(document.createElement("input"), { value: node.subject || "" });
     subject.addEventListener("input", () => { node.subject = subject.value; save(); paintCardsOnly(); });
@@ -1391,36 +1996,258 @@ function paintEvent(node) {
   text.addEventListener("input", () => { node.text = text.value; save(); paintCardsOnly(); });
   side.appendChild(field("Текст", text));
   side.append(Object.assign(document.createElement("p"), { textContent: "В теме и тексте можно писать {Имя}, {Фамилия}, {логин} и {текущий пароль}. Подставятся имя, фамилия, логин и пароль портала на этот момент." }));
-  const files = document.createElement("div");
-  files.className = "files";
-  (node.files || []).forEach((name, index) => {
-    const chip = document.createElement("span");
-    const drop = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "×" });
-    drop.addEventListener("click", () => { node.files.splice(index, 1); save(); paintSide(); });
-    chip.append(document.createTextNode(name), drop);
-    files.appendChild(chip);
-  });
-  side.appendChild(files);
-  const row = document.createElement("div");
-  row.className = "row";
-  const name = Object.assign(document.createElement("input"), { placeholder: "Имя вложения" });
-  const add = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Добавить" });
-  add.addEventListener("click", () => {
-    const value = name.value.trim();
-    if (!value) return;
-    node.files = node.files || [];
-    node.files.push(value);
-    save();
-    paintSide();
-  });
-  row.append(name, add);
-  side.appendChild(field("Вложения", row));
+  paintAttachments(side, node);
   paintEventTasks(node);
 }
 
-function paintEventTasks(node) {
+function paintAttachments(parent, owner, bagKey, title) {
+  const key = bagKey || "files";
+  if (!Array.isArray(owner[key])) owner[key] = [];
+  const files = document.createElement("div");
+  files.className = "files";
+  owner[key].forEach((name, index) => {
+    const chip = document.createElement("span");
+    const found = (state.artifacts || []).find((item) => item.id === name);
+    const drop = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "×" });
+    drop.addEventListener("click", () => { owner[key].splice(index, 1); save(); paintSide(); });
+    chip.append(document.createTextNode(found ? artifactFileName(found) : name), drop);
+    files.appendChild(chip);
+  });
+  parent.appendChild(files);
+  const row = document.createElement("div");
+  row.className = "row";
+  const select = document.createElement("select");
+  const choices = state.artifacts || [];
+  select.appendChild(new Option(choices.length ? "Выберите артефакт" : "Артефактов пока нет", ""));
+  choices.forEach((item) => select.appendChild(new Option(artifactFileName(item), item.id)));
+  const add = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Добавить" });
+  add.disabled = !choices.length;
+  add.addEventListener("click", () => {
+    if (!select.value) return;
+    if (!owner[key].includes(select.value)) owner[key].push(select.value);
+    save();
+    paintSide();
+  });
+  row.append(select, add);
+  parent.appendChild(field(title || "Вложения", row));
+}
+
+const SCENE_VOICES = [
+  ["hr", "Ольга"],
+  ["director", "Ирина"],
+  ["assistant", "Павел"],
+  ["colleague", "Марина"],
+  ["it", "Сергей"],
+  ["security", "Кирилл"],
+  ["support", "Поддержка IT"],
+  ["ilya", "Илья"],
+  ["oleg", "Олег"],
+  ["misha", "Миша"],
+  ["fraud-m", "Мошенник, мужчина"],
+  ["fraud-f", "Мошенник, женщина"]
+];
+
+function paintScene(node) {
+  if (!node.persona) node.persona = "hr";
+  const byPlayer = node.start === "player";
+  const modes = document.createElement("div");
+  modes.className = "vpn";
+  [["character", "Персонаж"], ["player", "Игрок"]].forEach(([id, title]) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: title });
+    button.className = (byPlayer ? "player" : "character") === id ? "on" : "ghost";
+    button.addEventListener("click", () => {
+      node.start = id === "player" ? "player" : "";
+      save();
+      paint();
+    });
+    modes.appendChild(button);
+  });
+  side.appendChild(field("Кто начинает", modes));
+  side.append(Object.assign(document.createElement("p"), { textContent: byPlayer ? "Письмо само не отправляется. Сцена ждёт, пока игрок напишет этому человеку. Отвечает модель." : "Когда сцена открылась, этот человек сам отправляет первое письмо." }));
+  const type = document.createElement("select");
+  [["mail", "Почта"], ["message", "Сообщение"]].forEach(([id, title]) => type.appendChild(new Option(title, id)));
+  type.value = node.type === "message" ? "message" : "mail";
+  type.addEventListener("change", () => { node.type = type.value; save(); paint(); });
+  side.appendChild(field(byPlayer ? "Куда пишет игрок" : "Первое сообщение", type));
+  const from = selectPeople(node.from, false);
+  from.addEventListener("change", () => { node.from = from.value; save(); paint(); });
+  side.appendChild(field(byPlayer ? "Кому" : "Кто пишет", from));
+  const voice = document.createElement("select");
+  SCENE_VOICES.forEach(([id, title]) => voice.appendChild(new Option(title, id)));
+  voice.value = SCENE_VOICES.some((item) => item[0] === node.persona) ? node.persona : "hr";
+  voice.addEventListener("change", () => { node.persona = voice.value; save(); });
+  side.appendChild(field("Голос модели", voice));
+  if (byPlayer) {
+    const name = Object.assign(document.createElement("input"), { value: node.subject || "", placeholder: "Как подписать сцену на схеме" });
+    name.addEventListener("input", () => { node.subject = name.value; save(); paintCardsOnly(); });
+    side.appendChild(field("Название", name));
+  }
+  if (!byPlayer && node.type !== "message") {
+    const subject = Object.assign(document.createElement("input"), { value: node.subject || "" });
+    subject.addEventListener("input", () => { node.subject = subject.value; save(); paintCardsOnly(); });
+    side.appendChild(field("Тема", subject));
+  }
+  if (!byPlayer) {
+    const text = Object.assign(document.createElement("textarea"), { value: node.text || "" });
+    text.addEventListener("input", () => { node.text = text.value; save(); paintCardsOnly(); });
+    side.appendChild(field("Текст первого письма", text));
+    paintAttachments(side, node, "files", "Вложения первого письма");
+  }
+  paintAttachments(side, node, "offerFiles", "Какие файлы персонаж может прислать");
+  side.append(Object.assign(document.createElement("p"), { textContent: "Модель прикладывает файл из этого списка, только если так выходит по промпту сцены. Файл, которого здесь нет, она прислать не может." }));
+  paintSceneGoals(node);
+  const time = document.createElement("label");
+  time.className = "check";
+  const timeInput = Object.assign(document.createElement("input"), { type: "checkbox" });
+  timeInput.checked = node.timeWatch === true;
+  timeInput.addEventListener("change", () => { node.timeWatch = timeInput.checked; save(); });
+  time.append(timeInput, document.createTextNode("Ориентировка по времени"));
+  side.appendChild(time);
+  side.append(Object.assign(document.createElement("p"), { textContent: "Пока сцена не завершена, игра смотрит сроки в промпте: «20 секунд», «30 секунд». Следующее письмо уходит один раз, когда молчание игрока доходит до такого срока. Пока срок не вышел, писем нет. Ответ игрока начинает отсчёт заново." }));
+  const prompt = Object.assign(document.createElement("textarea"), { value: node.prompt || "" });
+  const meter = document.createElement("p");
+  const paintMeter = () => {
+    const count = String(node.prompt || "").trim().length;
+    meter.textContent = count > 1700
+      ? `Промпт: ${count} знаков. В запрос влезает 2000 вместе с учётом файлов и действий, и учёт не обрезается. Конец такого промпта до модели не дойдёт.`
+      : `Промпт: ${count} знаков. К нему дописывается, каких файлов и действий ещё не хватает.`;
+  };
+  prompt.addEventListener("input", () => { node.prompt = prompt.value; save(); paintMeter(); });
+  paintMeter();
+  side.appendChild(field("Промпт сцены", prompt));
+  side.appendChild(meter);
+  paintEventTasks(node, "Когда сцена дошла по схеме, задачи появятся во вкладке «Задачи» на портале и в виджете на столе. Обязательные нужно закрыть, чтобы стала доступна кнопка «Завершить дела».");
+  paintCredits(side, node, "doneTasks");
+}
+
+function paintSceneGoals(node) {
+  const outcomes = sceneOutcomes(node);
+  if (!outcomes.length) {
+    if (!Array.isArray(node.expectFiles)) node.expectFiles = [];
+    paintAttachments(side, node, "expectFiles", "Какие файлы должны собраться");
+    paintSceneActions(node, side);
+    side.append(Object.assign(document.createElement("p"), { textContent: "Файлы копятся из всех писем этого разговора, не из одного. Выход срабатывает, когда эти файлы уже собраны и сделано всё, что лежит в пунктирной области: действия и вложенные сцены. Вложенная сцена открывается вместе с этой. Если у неё выбран «Игрок», она ждёт его письмо. Своим выходом она засчитывается здесь. Пустая область выход не открывает." }));
+  } else {
+    side.append(Object.assign(document.createElement("p"), { textContent: "Исходы проверяются сверху вниз. Срабатывает первый, у которого собраны его файлы и сделано всё из его пунктирной области. Туда можно отпустить действие или другую сцену. Перетаскивание из одной области в другую переносит карточку. Пустой исход не срабатывает." }));
+    outcomes.forEach((outcome, index) => paintOutcome(node, outcome, index));
+  }
+  const add = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Ещё исход" });
+  add.addEventListener("click", () => addSceneOutcome(node));
+  side.appendChild(add);
+}
+
+function addSceneOutcome(node) {
+  if (!sceneOutcomes(node).length) {
+    node.outcomes = [{
+      id: uid("o"),
+      name: "Сделано",
+      expectFiles: Array.isArray(node.expectFiles) ? node.expectFiles.slice() : [],
+      actionGroups: Array.isArray(node.actionGroups) && node.actionGroups.length
+        ? node.actionGroups.map((group) => ({ id: group.id, actions: (group.actions || []).slice() }))
+        : [{ id: uid("ag"), actions: [] }]
+    }];
+    state.edges.forEach((edge) => {
+      if (edge.from === node.id && !edge.fromPin) edge.fromPin = node.outcomes[0].id;
+    });
+  }
+  node.outcomes.push({ id: uid("o"), name: "", expectFiles: [], actionGroups: [{ id: uid("ag"), actions: [] }] });
+  save();
+  paint();
+}
+
+function paintOutcome(node, outcome, index) {
+  if (!Array.isArray(outcome.expectFiles)) outcome.expectFiles = [];
+  if (!Array.isArray(outcome.actionGroups) || !outcome.actionGroups.length) outcome.actionGroups = [{ id: uid("ag"), actions: [] }];
+  const box = document.createElement("div");
+  box.className = "exit";
+  box.appendChild(Object.assign(document.createElement("b"), { textContent: `Выход ${index + 1}` }));
+  const name = Object.assign(document.createElement("input"), { value: outcome.name || "", placeholder: "Название на кружке" });
+  name.addEventListener("input", () => { outcome.name = name.value; save(); paintCardsOnly(); });
+  box.appendChild(field("Название", name));
+  paintAttachments(box, outcome, "expectFiles", "Какие файлы должны собраться");
+  paintSceneActions(outcome, box);
+  const row = document.createElement("div");
+  row.className = "row";
+  if (index) {
+    const up = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Выше" });
+    up.addEventListener("click", () => {
+      const previous = node.outcomes[index - 1];
+      node.outcomes[index - 1] = outcome;
+      node.outcomes[index] = previous;
+      save();
+      paint();
+    });
+    row.appendChild(up);
+  }
+  if (node.outcomes.length > 1) {
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Убрать исход" });
+    remove.addEventListener("click", () => {
+      node.outcomes = node.outcomes.filter((item) => item.id !== outcome.id);
+      state.edges.forEach((edge) => {
+        if (edge.from === node.id && edge.fromPin === outcome.id) edge.fromPin = node.outcomes[0] ? node.outcomes[0].id : "";
+      });
+      save();
+      paint();
+    });
+    row.appendChild(remove);
+  }
+  if (row.childNodes.length) box.appendChild(row);
+  side.appendChild(box);
+}
+
+function paintSceneActions(owner, parent) {
+  const host = parent || side;
+  if (!Array.isArray(owner.actionGroups) || !owner.actionGroups.length) owner.actionGroups = [{ id: uid("ag"), actions: [] }];
+  host.append(Object.assign(document.createElement("p"), { textContent: "Отпустите сюда действие или другую сцену. Название из области можно перетащить в другую. Внутри набора нужны все. Наборов может быть несколько: достаточно любого." }));
+  owner.actionGroups.forEach((group, index) => {
+    if (index) host.append(Object.assign(document.createElement("p"), { className: "or-label", textContent: "или" }));
+    const slot = document.createElement("div");
+    slot.className = "drop";
+    slot.dataset.group = group.id;
+    slot.appendChild(Object.assign(document.createElement("b"), { textContent: group.actions.length ? "В этом наборе" : "Перетащите действие" }));
+    if (group.actions.length > 1) slot.appendChild(Object.assign(document.createElement("small"), { textContent: "Нужны все" }));
+    group.actions.forEach((id) => {
+      const action = nodeById(id);
+      const row = document.createElement("div");
+      row.className = "check";
+      row.addEventListener("pointerdown", (event) => {
+        if (event.button !== 0 || event.target.closest("button")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dragActionChip(event, id);
+      });
+      const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "×" });
+      remove.addEventListener("click", () => {
+        group.actions = group.actions.filter((item) => item !== id);
+        save();
+        paintSide();
+      });
+      row.append(document.createTextNode(action ? (action.kind === "scene" ? `Сцена: ${titleOf(action)}` : titleOf(action)) : "Удалено"), remove);
+      slot.appendChild(row);
+    });
+    if (owner.actionGroups.length > 1) {
+      const removeGroup = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Убрать набор" });
+      removeGroup.addEventListener("click", () => {
+        owner.actionGroups = owner.actionGroups.filter((item) => item.id !== group.id);
+        save();
+        paintSide();
+      });
+      slot.appendChild(removeGroup);
+    }
+    host.appendChild(slot);
+  });
+  const add = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Или ещё набор" });
+  add.addEventListener("click", () => {
+    owner.actionGroups.push({ id: uid("ag"), actions: [] });
+    save();
+    paintSide();
+  });
+  host.appendChild(add);
+}
+
+function paintEventTasks(node, intro) {
   node.tasks = node.tasks || [];
-  side.append(Object.assign(document.createElement("p"), { textContent: "Когда событие случится, задачи появятся во вкладке «Задачи» на портале и в виджете на столе. Обязательные нужно закрыть, чтобы стала доступна кнопка «Завершить дела»." }));
+  side.append(Object.assign(document.createElement("p"), { textContent: intro || "Когда событие случится, задачи появятся во вкладке «Задачи» на портале и в виджете на столе. Обязательные нужно закрыть, чтобы стала доступна кнопка «Завершить дела»." }));
   node.tasks.forEach((task, index) => {
     const box = document.createElement("div");
     box.className = "exit";
@@ -1457,17 +2284,717 @@ function paintEventTasks(node) {
 }
 
 function paintSetup() {
+  const old = document.getElementById("setupModal");
+  if (old) old.remove();
+  document.getElementById("setup").classList.toggle("on", setupOpen);
+  if (!setupOpen) return;
+  const back = document.createElement("div");
+  back.id = "setupModal";
+  back.className = "modal-back";
+  const modal = document.createElement("div");
+  modal.className = "modal";
+  modal.addEventListener("click", (event) => event.stopPropagation());
+  const head = document.createElement("div");
+  head.className = "modal-head";
+  const close = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Закрыть" });
+  close.addEventListener("click", () => {
+    setupOpen = false;
+    directoryEdit = null;
+    paintSetup();
+  });
+  head.append(Object.assign(document.createElement("h2"), { textContent: "Параметры" }), close);
+  const body = document.createElement("div");
+  body.className = "setup-body";
+  body.append(setupParams(), setupDirectory());
+  modal.append(head, body);
+  back.appendChild(modal);
+  back.addEventListener("click", () => {
+    setupOpen = false;
+    directoryEdit = null;
+    paintSetup();
+  });
+  document.body.appendChild(back);
+}
+
+function setupParams() {
   const settings = state.settings;
-  side.append(Object.assign(document.createElement("h2"), { textContent: "Параметры уровня" }));
-  side.append(Object.assign(document.createElement("p"), { textContent: "Код и пароль общие для всего прогона. Игрок вводит их сам: код в приложении VPN, пароль при входе на портал." }));
+  const col = document.createElement("div");
+  col.className = "setup-col";
+  col.append(Object.assign(document.createElement("h2"), { textContent: "Прогон" }));
+  col.append(Object.assign(document.createElement("p"), { textContent: "Код и пароль общие для всего уровня. Ниже — что уже сделано к началу прогона." }));
   const vpn = Object.assign(document.createElement("input"), { value: settings.vpnCode || "" });
   vpn.addEventListener("input", () => { settings.vpnCode = vpn.value.trim(); save(); });
-  side.appendChild(field("Код VPN", vpn));
   const password = Object.assign(document.createElement("input"), { value: settings.portalPassword || "" });
   password.addEventListener("input", () => { settings.portalPassword = password.value; save(); });
-  side.appendChild(field("Пароль портала", password));
-  side.append(Object.assign(document.createElement("p"), { textContent: "Имя и фамилия заранее неизвестны. В тексте события пишите {Имя}, {Фамилия}, {логин} и {текущий пароль}. Логин — первая буква имени, точка и фамилия, транслитом. {текущий пароль} — пароль из этого поля, а после смены уже новый." }));
-  paintDirectory();
+  col.append(field("Код VPN", vpn), field("Пароль портала", password));
+  col.append(yesNo("Авторизован ли на портале в начале уровня", settings.portalStart === true, (value) => {
+    settings.portalStart = value;
+    save();
+    paintSetup();
+  }));
+  col.append(yesNo("Введён ли код VPN", settings.vpnCodeSet === true, (value) => {
+    settings.vpnCodeSet = value;
+    if (!value) settings.vpnOn = false;
+    save();
+    paintSetup();
+  }));
+  if (settings.vpnCodeSet === true) {
+    col.append(yesNo("Включен ли VPN", settings.vpnOn === true, (value) => {
+      settings.vpnOn = value;
+      save();
+      paintSetup();
+    }));
+  }
+  const note = document.createElement("div");
+  note.className = "setup-note";
+  note.append(document.createTextNode("Имя и фамилия заранее неизвестны. В тексте письма или сообщения можно подставить:"));
+  const tokens = document.createElement("div");
+  tokens.className = "setup-tokens";
+  ["{Имя}", "{Фамилия}", "{логин}", "{текущий пароль}"].forEach((token) => {
+    tokens.append(Object.assign(document.createElement("span"), { textContent: token }));
+  });
+  note.appendChild(tokens);
+  note.append(Object.assign(document.createElement("p"), { textContent: "Логин — первая буква имени, точка и фамилия, транслитом. {текущий пароль} берётся из поля выше, а после смены пароля — уже новый." }));
+  col.appendChild(note);
+  return col;
+}
+
+function yesNo(title, value, onChange) {
+  const row = document.createElement("div");
+  row.className = "vpn";
+  [["yes", "Да"], ["no", "Нет"]].forEach(([id, label]) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+    button.className = (value ? "yes" : "no") === id ? "on" : "ghost";
+    button.addEventListener("click", () => onChange(id === "yes"));
+    row.appendChild(button);
+  });
+  return field(title, row);
+}
+
+function setupDirectory() {
+  const col = document.createElement("div");
+  col.className = "setup-col";
+  col.append(Object.assign(document.createElement("h2"), { textContent: "Справочник" }));
+  col.append(Object.assign(document.createElement("p"), { textContent: "Эти адреса выбираются в письмах и сообщениях на схеме." }));
+  if (directoryEdit !== null) col.appendChild(addressForm(directoryEdit));
+  else {
+    const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Новый адрес" });
+    add.addEventListener("click", () => { directoryEdit = ""; paintSetup(); });
+    col.appendChild(add);
+  }
+  const find = Object.assign(document.createElement("input"), { className: "setup-find", placeholder: "Найти адрес", value: directoryFind });
+  const list = document.createElement("div");
+  list.className = "setup-list";
+  const render = () => {
+    const query = find.value.trim().toLowerCase().replace(/ё/g, "е");
+    directoryFind = find.value;
+    list.replaceChildren();
+    const people = state.people.filter((human) => {
+      const text = `${human.name} ${human.email} ${human.dept || ""}`.toLowerCase().replace(/ё/g, "е");
+      return !query || text.includes(query);
+    });
+    if (!people.length) list.append(Object.assign(document.createElement("p"), { textContent: query ? "Никого не нашлось." : "Справочник пуст." }));
+    people.forEach((human) => {
+      const row = document.createElement("div");
+      row.className = `setup-person${directoryEdit === human.id ? " on" : ""}`;
+      const text = document.createElement("div");
+      text.append(
+        Object.assign(document.createElement("b"), { textContent: human.name }),
+        Object.assign(document.createElement("small"), { textContent: human.employee ? `${human.email} · ${human.dept || ""}` : `${human.email} · не сотрудник` })
+      );
+      const edit = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Изменить" });
+      edit.addEventListener("click", () => { directoryEdit = human.id; paintSetup(); });
+      row.append(text, edit);
+      list.appendChild(row);
+    });
+  };
+  find.addEventListener("input", render);
+  col.append(find, list);
+  render();
+  return col;
+}
+
+function addressForm(id) {
+  const found = id ? person(id) : null;
+  const box = document.createElement("div");
+  box.className = "setup-form";
+  if (id && !found) {
+    directoryEdit = null;
+    return box;
+  }
+  const item = found || { id: "", name: "", email: "", employee: true, dept: "" };
+  box.append(Object.assign(document.createElement("h2"), { textContent: id ? "Адрес" : "Новый адрес" }));
+  const name = Object.assign(document.createElement("input"), { value: item.name });
+  const email = Object.assign(document.createElement("input"), { value: item.email });
+  const employee = Object.assign(document.createElement("input"), { type: "checkbox" });
+  employee.checked = item.employee !== false;
+  const dept = Object.assign(document.createElement("input"), { value: item.dept || "" });
+  const deptLabel = field("Отдел", dept);
+  const syncDept = () => { deptLabel.hidden = !employee.checked; };
+  employee.addEventListener("change", syncDept);
+  syncDept();
+  const employeeLabel = Object.assign(document.createElement("label"), { className: "check" });
+  employeeLabel.append(employee, document.createTextNode("Сотрудник компании"));
+  box.append(field("ФИ", name), field("Почта", email), employeeLabel, deptLabel);
+  const savePerson = Object.assign(document.createElement("button"), { type: "button", textContent: "Сохранить адрес" });
+  savePerson.addEventListener("click", () => {
+    if (!name.value.trim() || !email.value.trim()) return;
+    if (employee.checked && !dept.value.trim()) return;
+    const record = { id: item.id || uid("p"), name: name.value.trim(), email: email.value.trim(), employee: employee.checked, dept: employee.checked ? dept.value.trim() : "" };
+    if (item.id) Object.assign(person(item.id), record);
+    else state.people.push(record);
+    directoryEdit = null;
+    save();
+    paint();
+    paintSetup();
+  });
+  const cancel = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Отмена" });
+  cancel.addEventListener("click", () => { directoryEdit = null; paintSetup(); });
+  const row = document.createElement("div");
+  row.className = "row";
+  row.append(savePerson, cancel);
+  box.appendChild(row);
+  return box;
+}
+
+function portalBag() {
+  if (!state.portal) state.portal = { invoices: [], contractors: [] };
+  return state.portal;
+}
+
+function paintPortal() {
+  const old = document.getElementById("portalModal");
+  if (old) old.remove();
+  document.getElementById("portalFill").classList.toggle("on", portalOpen);
+  if (!portalOpen) return;
+  const bag = portalBag();
+  ensurePortalIds(bag);
+  const back = document.createElement("div");
+  back.id = "portalModal";
+  back.className = "modal-back";
+  const modal = document.createElement("div");
+  modal.className = "modal";
+  modal.addEventListener("click", (event) => event.stopPropagation());
+  const head = document.createElement("div");
+  head.className = "modal-head";
+  const close = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Закрыть" });
+  close.addEventListener("click", () => {
+    portalOpen = false;
+    paintPortal();
+  });
+  head.append(Object.assign(document.createElement("h2"), { textContent: "Наполнение портала" }), close);
+  const body = document.createElement("div");
+  body.className = "portal-body";
+  body.append(Object.assign(document.createElement("p"), { className: "portal-note", textContent: "Здесь весь список, который увидит игрок: общий набор и добавленное в этом уровне. Правка и удаление касаются только этого уровня." }));
+  const cols = document.createElement("div");
+  cols.className = "portal-cols";
+  cols.append(portalInvoiceColumn(bag), portalContractorColumn(bag));
+  body.appendChild(cols);
+  modal.append(head, body);
+  back.appendChild(modal);
+  back.addEventListener("click", () => {
+    portalOpen = false;
+    paintPortal();
+  });
+  document.body.appendChild(back);
+}
+
+function portalInvoiceColumn(bag) {
+  const col = document.createElement("div");
+  col.className = "portal-col";
+  col.append(Object.assign(document.createElement("h2"), { textContent: "Оплаченные счета" }));
+  const invoiceDate = Object.assign(document.createElement("input"), { placeholder: "18.11.2026" });
+  const invoiceWho = Object.assign(document.createElement("input"), { placeholder: "ООО «Северный контур»" });
+  const invoiceDoc = Object.assign(document.createElement("input"), { placeholder: "ДГ-2026/114" });
+  const invoiceSum = Object.assign(document.createElement("input"), { placeholder: "245 800 ₽" });
+  const addInvoice = Object.assign(document.createElement("button"), { type: "button", textContent: "Добавить счёт" });
+  addInvoice.addEventListener("click", () => {
+    if (!invoiceWho.value.trim() || !invoiceDoc.value.trim()) return;
+    bag.invoices.unshift({
+      date: invoiceDate.value.trim(),
+      who: invoiceWho.value.trim(),
+      doc: invoiceDoc.value.trim(),
+      sum: invoiceSum.value.trim(),
+      status: "Проведено"
+    });
+    save();
+    paintPortal();
+  });
+  const fields = document.createElement("div");
+  fields.className = "portal-fields";
+  fields.append(field("Дата", invoiceDate), field("Контрагент", invoiceWho), field("Документ", invoiceDoc), field("Сумма", invoiceSum));
+  col.append(fields, addInvoice);
+  col.appendChild(portalRecordList("invoice", invoiceCatalog(bag), (entry) => `${entry.row.doc || "Счёт"} · ${entry.row.who || ""}`, (entry) => [entry.row.date, entry.row.sum, entry.row.status].filter(Boolean).join(" · ")));
+  return col;
+}
+
+function portalContractorColumn(bag) {
+  const col = document.createElement("div");
+  col.className = "portal-col";
+  col.append(Object.assign(document.createElement("h2"), { textContent: "Контрагенты" }));
+  const name = Object.assign(document.createElement("input"), {});
+  const inn = Object.assign(document.createElement("input"), {});
+  const bank = Object.assign(document.createElement("input"), {});
+  const bik = Object.assign(document.createElement("input"), {});
+  const ks = Object.assign(document.createElement("input"), {});
+  const rs = Object.assign(document.createElement("input"), {});
+  const addContractor = Object.assign(document.createElement("button"), { type: "button", textContent: "Добавить контрагента" });
+  addContractor.addEventListener("click", () => {
+    if (!name.value.trim()) return;
+    bag.contractors.unshift({
+      id: uid("co"),
+      name: name.value.trim(),
+      inn: inn.value.trim(),
+      bank: bank.value.trim(),
+      bik: bik.value.trim(),
+      ks: ks.value.trim(),
+      rs: rs.value.trim()
+    });
+    save();
+    paintPortal();
+  });
+  const fields = document.createElement("div");
+  fields.className = "portal-fields";
+  fields.append(field("Название", name), field("ИНН", inn), field("Банк", bank), field("БИК", bik), field("к/с", ks), field("р/с", rs));
+  col.append(fields, addContractor);
+  col.appendChild(portalRecordList("contractor", contractorCatalog(bag), (entry) => entry.row.name || "Без названия", (entry) => entry.row.inn ? `ИНН ${entry.row.inn}` : "ИНН не указан"));
+  return col;
+}
+
+function ensurePortalIds(bag) {
+  let changed = false;
+  (bag.invoices || []).forEach((item) => {
+    if (item && !item.id) {
+      item.id = uid("inv");
+      changed = true;
+    }
+  });
+  (bag.contractors || []).forEach((item, index) => {
+    if (item && !item.id) {
+      item.id = contractorKey(item, index);
+      changed = true;
+    }
+  });
+  if (changed) save();
+}
+
+function invoiceCatalog(bag) {
+  const defaults = window.NordPortalData && Array.isArray(NordPortalData.invoices) ? NordPortalData.invoices : [];
+  const hidden = new Set(bag.hiddenInvoices || []);
+  const edits = bag.invoiceEdits || {};
+  const level = (bag.invoices || []).map((item) => ({ source: "level", key: item.id, row: item }));
+  const base = defaults.map((item, index) => {
+    const key = `base:${index}`;
+    if (hidden.has(key)) return null;
+    return { source: "base", key, row: Object.assign({ status: "Проведено" }, item, edits[key] || {}) };
+  }).filter(Boolean);
+  return level.concat(base);
+}
+
+function contractorCatalog(bag) {
+  const defaults = window.NordPortalData && Array.isArray(NordPortalData.contractors) ? NordPortalData.contractors : [];
+  const hidden = new Set(bag.hiddenContractors || []);
+  const edits = bag.contractorEdits || {};
+  const level = (bag.contractors || []).map((item) => ({ source: "level", key: item.id, row: item }));
+  const base = defaults.map((item, index) => {
+    const key = `base:${index}`;
+    if (hidden.has(key)) return null;
+    return { source: "base", key, row: Object.assign({}, item, edits[key] || {}) };
+  }).filter(Boolean);
+  return level.concat(base);
+}
+
+function portalRecordList(kind, entries, titleOf, detailOf) {
+  const wrap = document.createElement("div");
+  const find = Object.assign(document.createElement("input"), { className: "portal-find", placeholder: "Найти в списке", value: portalFind[kind] || "" });
+  const list = document.createElement("div");
+  list.className = "portal-list";
+  const applyFind = () => {
+    const query = find.value.trim().toLowerCase().replace(/ё/g, "е");
+    portalFind[kind] = find.value;
+    list.querySelectorAll(".portal-item").forEach((item) => {
+      item.hidden = !!query && !item.dataset.text.includes(query);
+    });
+  };
+  find.addEventListener("input", applyFind);
+  if (!entries.length) list.append(Object.assign(document.createElement("p"), { textContent: "Список пуст." }));
+  entries.forEach((entry) => list.appendChild(portalRecord(kind, entry, titleOf(entry), detailOf(entry))));
+  wrap.append(find, list);
+  applyFind();
+  return wrap;
+}
+
+function portalRecord(kind, entry, title, detail) {
+  const item = document.createElement("div");
+  item.className = "portal-item";
+  item.dataset.text = `${title} ${detail}`.toLowerCase().replace(/ё/g, "е");
+  const editing = portalEdit && portalEdit.kind === kind && portalEdit.key === entry.key;
+  if (editing) {
+    const draft = portalEdit.draft;
+    const fields = document.createElement("div");
+    fields.className = "portal-fields";
+    const spec = kind === "invoice"
+      ? [["date", "Дата"], ["who", "Контрагент"], ["doc", "Документ"], ["sum", "Сумма"], ["status", "Статус"]]
+      : [["name", "Название"], ["inn", "ИНН"], ["bank", "Банк"], ["bik", "БИК"], ["ks", "к/с"], ["rs", "р/с"]];
+    spec.forEach(([key, label]) => {
+      const input = Object.assign(document.createElement("input"), { value: draft[key] || "" });
+      input.addEventListener("input", () => { draft[key] = input.value; });
+      const box = field(label, input);
+      if (spec.length % 2 && key === spec[spec.length - 1][0]) box.classList.add("wide");
+      fields.appendChild(box);
+    });
+    const acts = document.createElement("div");
+    acts.className = "portal-acts";
+    const saveEdit = Object.assign(document.createElement("button"), { type: "button", textContent: "Сохранить" });
+    saveEdit.addEventListener("click", () => commitPortalEdit());
+    const cancel = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Отмена" });
+    cancel.addEventListener("click", () => { portalEdit = null; paintPortal(); });
+    acts.append(saveEdit, cancel);
+    item.append(fields, acts);
+    return item;
+  }
+  item.append(Object.assign(document.createElement("b"), { textContent: title }), Object.assign(document.createElement("small"), { textContent: detail }));
+  const acts = document.createElement("div");
+  acts.className = "portal-acts";
+  const edit = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Изменить" });
+  edit.addEventListener("click", () => {
+    portalEdit = { kind, key: entry.key, source: entry.source, draft: Object.assign({}, entry.row) };
+    paintPortal();
+  });
+  const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить" });
+  remove.addEventListener("click", () => removePortalRecord(kind, entry));
+  acts.append(edit, remove);
+  item.appendChild(acts);
+  return item;
+}
+
+function commitPortalEdit() {
+  if (!portalEdit) return;
+  const bag = portalBag();
+  const draft = portalEdit.draft;
+  if (portalEdit.kind === "invoice") {
+    const next = { date: String(draft.date || "").trim(), who: String(draft.who || "").trim(), doc: String(draft.doc || "").trim(), sum: String(draft.sum || "").trim(), status: String(draft.status || "").trim() || "Проведено" };
+    if (portalEdit.source === "level") {
+      const item = bag.invoices.find((row) => row.id === portalEdit.key);
+      if (item) Object.assign(item, next);
+    } else bag.invoiceEdits[portalEdit.key] = next;
+  } else {
+    const next = { name: String(draft.name || "").trim(), inn: String(draft.inn || "").trim(), bank: String(draft.bank || "").trim(), bik: String(draft.bik || "").trim(), ks: String(draft.ks || "").trim(), rs: String(draft.rs || "").trim() };
+    if (!next.name) return;
+    if (portalEdit.source === "level") {
+      const item = bag.contractors.find((row) => row.id === portalEdit.key);
+      if (item) Object.assign(item, next);
+    } else bag.contractorEdits[portalEdit.key] = next;
+  }
+  portalEdit = null;
+  save();
+  paintPortal();
+}
+
+function removePortalRecord(kind, entry) {
+  const bag = portalBag();
+  if (portalEdit && portalEdit.kind === kind && portalEdit.key === entry.key) portalEdit = null;
+  if (kind === "invoice") {
+    if (entry.source === "level") bag.invoices = bag.invoices.filter((row) => row.id !== entry.key);
+    else if (!bag.hiddenInvoices.includes(entry.key)) bag.hiddenInvoices.push(entry.key);
+  } else if (entry.source === "level") bag.contractors = bag.contractors.filter((row) => row.id !== entry.key);
+  else if (!bag.hiddenContractors.includes(entry.key)) bag.hiddenContractors.push(entry.key);
+  save();
+  paintPortal();
+}
+
+function contractorKey(item, index) {
+  if (item && item.id) return item.id;
+  const slug = String((item && (item.inn || item.name)) || "x").replace(/[^\wа-яё]+/gi, "").slice(0, 24);
+  return `co-${index}-${slug || "x"}`;
+}
+
+function artifactCatalog() {
+  const defaults = window.NordPortalData && Array.isArray(NordPortalData.contractors) ? NordPortalData.contractors : [];
+  const bag = state.portal || { contractors: [], hiddenContractors: [], contractorEdits: {} };
+  const hidden = new Set(bag.hiddenContractors || []);
+  const edits = bag.contractorEdits || {};
+  const extra = Array.isArray(bag.contractors) ? bag.contractors : [];
+  extra.forEach((item, index) => { if (item && !item.id) item.id = contractorKey(item, index); });
+  const level = extra.map((item) => Object.assign({ pick: `level:${item.id}` }, item));
+  const base = defaults.map((item, index) => {
+    const pick = `base:${index}`;
+    if (hidden.has(pick)) return null;
+    return Object.assign({ pick }, item, edits[pick] || {});
+  }).filter(Boolean);
+  return level.concat(base);
+}
+
+function artifactAmount(value) {
+  const number = Number(String(value || "").replace(/\s/g, "").replace(",", "."));
+  return Number.isFinite(number) ? Math.round(number * 100) / 100 : 0;
+}
+
+function artifactMoney(value) {
+  return `${artifactAmount(value).toLocaleString("ru-RU")} ₽`;
+}
+
+const ARTIFACT_ICONS = {
+  pdf: "/assets/files/file-pdf.png",
+  doc: "/assets/files/file-doc.png",
+  xls: "/assets/files/file-xls.png",
+  exe: "/assets/files/file-exe.png"
+};
+
+function artifactFileName(item) {
+  if (item && item.kind === "file") {
+    const format = ARTIFACT_ICONS[item.format] ? item.format : "pdf";
+    const raw = String(item.name || "Файл").trim();
+    return new RegExp(`\\.${format}$`, "i").test(raw) ? raw : `${raw}.${format}`;
+  }
+  return `Счёт ${item.number || item.id}.pdf`;
+}
+
+function paintArtifacts() {
+  const old = document.getElementById("artifactModal");
+  if (old) old.remove();
+  document.getElementById("artifacts").classList.toggle("on", artifactOpen);
+  if (!artifactOpen) return;
+  if (!Array.isArray(state.artifacts)) state.artifacts = [];
+  const back = document.createElement("div");
+  back.id = "artifactModal";
+  back.className = "modal-back";
+  const modal = document.createElement("div");
+  modal.className = "modal";
+  modal.addEventListener("click", (event) => event.stopPropagation());
+  const head = document.createElement("div");
+  head.className = "modal-head";
+  const close = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Закрыть" });
+  close.addEventListener("click", () => {
+    artifactOpen = false;
+    document.getElementById("artifacts").classList.toggle("on", false);
+    paintArtifacts();
+  });
+  head.append(Object.assign(document.createElement("h2"), { textContent: "Артефакты" }), close);
+  const body = document.createElement("div");
+  body.className = "artifact-body";
+  const rail = document.createElement("div");
+  rail.className = "artifact-side";
+  const cats = document.createElement("div");
+  cats.className = "cats";
+  [["files", "Файлы"], ["bills", "Счета"]].forEach(([id, title]) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: title });
+    button.className = artifactTab === id ? "on" : "";
+    button.addEventListener("click", () => {
+      artifactTab = id;
+      paintArtifacts();
+    });
+    cats.appendChild(button);
+  });
+  const grid = document.createElement("div");
+  grid.className = "artifact-grid";
+  state.artifacts.forEach((item, index) => {
+    const bill = item.kind !== "file";
+    if (artifactTab === "files" ? bill : !bill) return;
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "artifact-icon";
+    const icon = document.createElement("img");
+    icon.src = bill ? ARTIFACT_ICONS.pdf : ARTIFACT_ICONS[item.format] || ARTIFACT_ICONS.pdf;
+    icon.alt = "";
+    card.append(icon, Object.assign(document.createElement("span"), { textContent: artifactFileName(item) }), Object.assign(document.createElement("small"), { textContent: "Убрать" }));
+    card.addEventListener("click", () => {
+      state.artifacts.splice(index, 1);
+      save();
+      paintArtifacts();
+    });
+    grid.appendChild(card);
+  });
+  if (!grid.childElementCount) grid.appendChild(Object.assign(document.createElement("p"), { textContent: artifactTab === "files" ? "Файлов пока нет." : "Счетов пока нет." }));
+  rail.append(cats, grid);
+  const form = document.createElement("div");
+  form.className = "artifact-form";
+  if (artifactTab === "files") paintFileArtifact(form);
+  else paintBillArtifact(form);
+  body.append(rail, form);
+  modal.append(head, body);
+  back.appendChild(modal);
+  back.addEventListener("click", () => {
+    artifactOpen = false;
+    document.getElementById("artifacts").classList.toggle("on", false);
+    paintArtifacts();
+  });
+  document.body.appendChild(back);
+}
+
+function paintFileArtifact(form) {
+  form.append(Object.assign(document.createElement("h2"), { textContent: "Файл" }));
+  form.append(Object.assign(document.createElement("p"), { textContent: "Появляется иконка с названием. Открыть файл нельзя: редактора нет." }));
+  const name = Object.assign(document.createElement("input"), { value: fileDraft.name, placeholder: "Название" });
+  name.addEventListener("input", () => { fileDraft.name = name.value; });
+  const formats = document.createElement("div");
+  formats.className = "format";
+  ["pdf", "doc", "xls", "exe"].forEach((format) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = fileDraft.format === format ? "on" : "";
+    const icon = document.createElement("img");
+    icon.src = ARTIFACT_ICONS[format];
+    icon.alt = "";
+    button.append(icon, document.createTextNode(`.${format}`));
+    button.addEventListener("click", () => {
+      fileDraft.format = format;
+      paintArtifacts();
+    });
+    formats.appendChild(button);
+  });
+  const downloads = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!fileDraft.inDownloads });
+  downloads.addEventListener("change", () => { fileDraft.inDownloads = downloads.checked; });
+  const flag = document.createElement("label");
+  flag.className = "check";
+  flag.append(downloads, document.createTextNode("Положить в «Загрузки» после включения компьютера"));
+  const create = Object.assign(document.createElement("button"), { type: "button", textContent: "Добавить файл" });
+  create.addEventListener("click", () => {
+    if (!fileDraft.name.trim()) return;
+    state.artifacts.unshift({
+      id: uid("file"),
+      kind: "file",
+      format: fileDraft.format || "pdf",
+      name: fileDraft.name.trim(),
+      inDownloads: !!fileDraft.inDownloads
+    });
+    fileDraft = { name: "", format: fileDraft.format, inDownloads: false };
+    save();
+    paintArtifacts();
+  });
+  form.append(field("Название", name), field("Формат", formats), flag, create);
+}
+
+function paintBillArtifact(form) {
+  const catalog = artifactCatalog();
+  form.append(Object.assign(document.createElement("h2"), { textContent: "Счёт" }));
+  form.append(Object.assign(document.createElement("p"), { textContent: "Счёт становится PDF. Если отметить загрузки, он лежит в «Загрузках» сразу после включения компьютера." }));
+  const grid = document.createElement("div");
+  grid.className = "bill-grid";
+  const number = Object.assign(document.createElement("input"), { value: artifactDraft.number, placeholder: "УЧ-1042" });
+  number.addEventListener("input", () => { artifactDraft.number = number.value; });
+  const mode = document.createElement("select");
+  mode.append(new Option("Из списка контрагентов", "list"), new Option("Вписать вручную", "manual"));
+  mode.value = artifactDraft.mode === "manual" ? "manual" : "list";
+  mode.addEventListener("change", () => {
+    artifactDraft.mode = mode.value;
+    if (mode.value === "list") {
+      const found = catalog.find((item) => item.pick === artifactDraft.pick) || catalog[0];
+      if (found) {
+        artifactDraft.pick = found.pick;
+        artifactDraft.supplier = found.name || "";
+        artifactDraft.inn = found.inn || "";
+        artifactDraft.bank = found.bank || "";
+        artifactDraft.bik = found.bik || "";
+        artifactDraft.ks = found.ks || "";
+        artifactDraft.rs = found.rs || "";
+      }
+    }
+    paintArtifacts();
+  });
+  grid.append(field("Номер счёта", number), field("Поставщик", mode));
+  if (mode.value === "list") {
+    const pick = document.createElement("select");
+    catalog.forEach((item) => pick.appendChild(new Option(item.name || "Без названия", item.pick)));
+    if (!catalog.some((item) => item.pick === artifactDraft.pick) && catalog[0]) artifactDraft.pick = catalog[0].pick;
+    pick.value = artifactDraft.pick;
+    const applyPick = () => {
+      const found = catalog.find((item) => item.pick === pick.value);
+      if (!found) return;
+      artifactDraft.pick = found.pick;
+      artifactDraft.supplier = found.name || "";
+      artifactDraft.inn = found.inn || "";
+      artifactDraft.bank = found.bank || "";
+      artifactDraft.bik = found.bik || "";
+      artifactDraft.ks = found.ks || "";
+      artifactDraft.rs = found.rs || "";
+      ["inn", "bank", "bik", "ks", "rs"].forEach((key) => {
+        const node = form.querySelector(`[data-bill="${key}"]`);
+        if (node) node.textContent = artifactDraft[key] || "—";
+      });
+    };
+    pick.addEventListener("change", applyPick);
+    applyPick();
+    grid.appendChild(field("Контрагент", pick));
+    [["inn", "ИНН"], ["bank", "Банк"], ["bik", "БИК"], ["ks", "к/с"], ["rs", "р/с"]].forEach(([key, title]) => {
+      const note = Object.assign(document.createElement("p"), { textContent: artifactDraft[key] || "—" });
+      note.dataset.bill = key;
+      grid.appendChild(field(title, note));
+    });
+  } else {
+    const supplier = Object.assign(document.createElement("input"), { value: artifactDraft.supplier });
+    const inn = Object.assign(document.createElement("input"), { value: artifactDraft.inn });
+    const bank = Object.assign(document.createElement("input"), { value: artifactDraft.bank });
+    const bik = Object.assign(document.createElement("input"), { value: artifactDraft.bik });
+    const ks = Object.assign(document.createElement("input"), { value: artifactDraft.ks });
+    const rs = Object.assign(document.createElement("input"), { value: artifactDraft.rs });
+    supplier.addEventListener("input", () => { artifactDraft.supplier = supplier.value; });
+    inn.addEventListener("input", () => { artifactDraft.inn = inn.value; });
+    bank.addEventListener("input", () => { artifactDraft.bank = bank.value; });
+    bik.addEventListener("input", () => { artifactDraft.bik = bik.value; });
+    ks.addEventListener("input", () => { artifactDraft.ks = ks.value; });
+    rs.addEventListener("input", () => { artifactDraft.rs = rs.value; });
+    grid.append(field("Название", supplier), field("ИНН", inn), field("Банк", bank), field("БИК", bik), field("к/с", ks), field("р/с", rs));
+  }
+  form.appendChild(grid);
+  form.append(Object.assign(document.createElement("h2"), { textContent: "Услуги" }));
+  artifactDraft.services.forEach((service, index) => {
+    const title = Object.assign(document.createElement("input"), { value: service.name, placeholder: "Наименование" });
+    const cost = Object.assign(document.createElement("input"), { value: service.cost, placeholder: "Стоимость" });
+    title.addEventListener("input", () => { service.name = title.value; });
+    cost.addEventListener("input", () => { service.cost = cost.value; refreshSum(); });
+    const row = document.createElement("div");
+    row.className = "row";
+    row.append(title, cost);
+    if (artifactDraft.services.length > 1) {
+      const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Убрать" });
+      remove.addEventListener("click", () => {
+        artifactDraft.services.splice(index, 1);
+        paintArtifacts();
+      });
+      row.appendChild(remove);
+    }
+    form.appendChild(row);
+  });
+  const more = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Ещё услуга" });
+  more.addEventListener("click", () => {
+    artifactDraft.services.push({ name: "", cost: "" });
+    paintArtifacts();
+  });
+  const sum = Object.assign(document.createElement("p"), {});
+  const refreshSum = () => {
+    const total = artifactDraft.services.reduce((acc, service) => acc + artifactAmount(service.cost), 0);
+    sum.textContent = `Сумма: ${artifactMoney(total)}`;
+  };
+  refreshSum();
+  const downloads = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!artifactDraft.inDownloads });
+  downloads.addEventListener("change", () => { artifactDraft.inDownloads = downloads.checked; });
+  const flag = document.createElement("label");
+  flag.className = "check";
+  flag.append(downloads, document.createTextNode("Положить в «Загрузки» после включения компьютера"));
+  const create = Object.assign(document.createElement("button"), { type: "button", textContent: "Сгенерировать счёт" });
+  create.addEventListener("click", () => {
+    const services = artifactDraft.services.filter((service) => service.name.trim()).map((service) => ({ name: service.name.trim(), cost: artifactAmount(service.cost) }));
+    if (!artifactDraft.number.trim() || !artifactDraft.supplier.trim() || !services.length) return;
+    state.artifacts.unshift({
+      id: uid("bill"),
+      kind: "bill",
+      number: artifactDraft.number.trim(),
+      supplier: artifactDraft.supplier.trim(),
+      inn: artifactDraft.inn.trim(),
+      bank: artifactDraft.bank.trim(),
+      bik: artifactDraft.bik.trim(),
+      ks: artifactDraft.ks.trim(),
+      rs: artifactDraft.rs.trim(),
+      services,
+      sum: services.reduce((acc, service) => acc + service.cost, 0),
+      inDownloads: !!artifactDraft.inDownloads
+    });
+    artifactDraft = { number: "", mode: artifactDraft.mode, pick: artifactDraft.pick, supplier: "", inn: "", bank: "", bik: "", ks: "", rs: "", services: [{ name: "", cost: "" }], inDownloads: false };
+    save();
+    paintArtifacts();
+  });
+  form.append(more, sum, flag, create);
 }
 
 function paintCardsOnly() {
@@ -1486,67 +3013,14 @@ function paintCardsOnly() {
   });
 }
 
-function paintDirectory() {
-  side.append(Object.assign(document.createElement("h2"), { textContent: "Справочник" }));
-  if (directoryEdit !== null) paintAddress(directoryEdit);
-  const list = document.createElement("div");
-  list.className = "people";
-  state.people.forEach((human) => {
-    const button = Object.assign(document.createElement("button"), { type: "button", textContent: `${human.name} · ${human.employee ? human.dept : "не сотрудник"}` });
-    button.addEventListener("click", () => { directoryEdit = human.id; paintSide(); });
-    list.appendChild(button);
-  });
-  side.appendChild(list);
-  if (directoryEdit === null) {
-    const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Новый адрес" });
-    add.addEventListener("click", () => { directoryEdit = ""; paintSide(); });
-    side.appendChild(add);
-  }
-}
-
-function paintAddress(id) {
-  const found = id ? person(id) : null;
-  if (id && !found) { directoryEdit = null; return; }
-  const item = found || { id: "", name: "", email: "", employee: true, dept: "" };
-  side.append(Object.assign(document.createElement("h2"), { textContent: id ? "Адрес" : "Новый адрес" }));
-  const name = Object.assign(document.createElement("input"), { value: item.name });
-  const email = Object.assign(document.createElement("input"), { value: item.email });
-  const employee = Object.assign(document.createElement("input"), { type: "checkbox" });
-  employee.checked = item.employee !== false;
-  const dept = Object.assign(document.createElement("input"), { value: item.dept || "" });
-  const deptLabel = field("Отдел", dept);
-  const syncDept = () => { deptLabel.hidden = !employee.checked; };
-  employee.addEventListener("change", syncDept);
-  syncDept();
-  side.append(field("ФИ", name), field("Почта", email), Object.assign(document.createElement("label"), { className: "check" }));
-  side.lastChild.append(employee, document.createTextNode("Сотрудник компании"));
-  side.appendChild(deptLabel);
-  const savePerson = Object.assign(document.createElement("button"), { type: "button", textContent: "Сохранить адрес" });
-  savePerson.addEventListener("click", () => {
-    if (!name.value.trim() || !email.value.trim()) return;
-    if (employee.checked && !dept.value.trim()) return;
-    const record = { id: item.id || uid("p"), name: name.value.trim(), email: email.value.trim(), employee: employee.checked, dept: employee.checked ? dept.value.trim() : "" };
-    if (item.id) Object.assign(person(item.id), record);
-    else state.people.push(record);
-    directoryEdit = null;
-    selected = { kind: "setup" };
-    save();
-    paint();
-  });
-  const cancel = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Закрыть" });
-  cancel.addEventListener("click", () => { directoryEdit = null; paintSide(); });
-  const row = document.createElement("div");
-  row.className = "row";
-  row.append(savePerson, cancel);
-  side.appendChild(row);
-}
-
 function removeNode(id) {
   const node = nodeById(id);
-  if (node && node.kind === "event") (node.tasks || []).forEach((task) => forgetTask(task.id));
+  if (node && (node.kind === "event" || node.kind === "scene")) (node.tasks || []).forEach((task) => forgetTask(task.id));
+  forgetAction(id);
   state.nodes = state.nodes.filter((item) => item.id !== id);
   state.edges = state.edges.filter((edge) => edge.from !== id && edge.to !== id);
-  state.edges.forEach((edge) => { if (edge.cancel === id) edge.cancel = ""; });
+  state.edges.forEach((edge) => { if (edge.cancel === id) { edge.cancel = ""; delete edge.cancelPins; } });
+  selection = [];
   selected = null;
   save();
   paint();
@@ -1554,6 +3028,25 @@ function removeNode(id) {
 
 function removeEdge(id) {
   state.edges = state.edges.filter((edge) => edge.id !== id);
+  selection = [];
+  selected = null;
+  save();
+  paint();
+}
+
+function deleteSelection() {
+  const nodeIds = selection.filter((item) => item.kind === "node").map((item) => item.id);
+  const edgeIds = new Set(selection.filter((item) => item.kind === "edge").map((item) => item.id));
+  if (!nodeIds.length && !edgeIds.size) return;
+  nodeIds.forEach((id) => {
+    const node = nodeById(id);
+    if (node && (node.kind === "event" || node.kind === "scene")) (node.tasks || []).forEach((task) => forgetTask(task.id));
+    forgetAction(id);
+    state.edges.forEach((edge) => { if (edge.cancel === id) { edge.cancel = ""; delete edge.cancelPins; } });
+  });
+  state.nodes = state.nodes.filter((node) => !nodeIds.includes(node.id));
+  state.edges = state.edges.filter((edge) => !edgeIds.has(edge.id) && !nodeIds.includes(edge.from) && !nodeIds.includes(edge.to));
+  selection = [];
   selected = null;
   save();
   paint();
@@ -1562,6 +3055,7 @@ function removeEdge(id) {
 const TOOLS = {
   action: { kind: "action", extra: { type: "vpn" }, label: "Действие", hint: "Жест игрока", cls: "action" },
   event: { kind: "event", extra: { type: "mail" }, label: "Событие", hint: "Письмо или сообщение", cls: "event" },
+  scene: { kind: "scene", extra: { type: "mail", persona: "hr", prompt: "" }, label: "Сцена", hint: "Переписка до результата", cls: "scene" },
   and: { kind: "gate", extra: { type: "and" }, label: "И", cls: "gate" },
   or: { kind: "gate", extra: { type: "or" }, label: "Или", cls: "gate" }
 };
@@ -1601,11 +3095,37 @@ document.querySelectorAll(".tool").forEach((button) => {
   button.addEventListener("pointerdown", (event) => startToolDrag(event, button.dataset.tool));
 });
 document.getElementById("setup").addEventListener("click", () => {
-  if (selected && selected.kind === "setup") {
-    selected = null;
+  setupOpen = !setupOpen;
+  if (!setupOpen) directoryEdit = null;
+  if (setupOpen) {
+    portalOpen = false;
+    artifactOpen = false;
+    paintPortal();
+    paintArtifacts();
+  }
+  paintSetup();
+});
+document.getElementById("portalFill").addEventListener("click", () => {
+  portalOpen = !portalOpen;
+  if (portalOpen) {
+    setupOpen = false;
     directoryEdit = null;
-  } else selected = { kind: "setup" };
-  paint();
+    artifactOpen = false;
+    paintSetup();
+    paintArtifacts();
+  }
+  paintPortal();
+});
+document.getElementById("artifacts").addEventListener("click", () => {
+  artifactOpen = !artifactOpen;
+  if (artifactOpen) {
+    setupOpen = false;
+    directoryEdit = null;
+    portalOpen = false;
+    paintSetup();
+    paintPortal();
+  }
+  paintArtifacts();
 });
 document.getElementById("saveLevel").addEventListener("click", saveLevel);
 document.getElementById("downloadLevel").addEventListener("click", () => {
@@ -1624,7 +3144,11 @@ document.getElementById("uploadLevel").addEventListener("change", (event) => {
       state = withSettings(JSON.parse(JSON.stringify(parsed.diagram)));
       document.getElementById("levelName").value = parsed.name;
       history.replaceState(null, "", location.pathname);
+      selection = [];
       selected = null;
+      past = [historySignature()];
+      future = [];
+      historyCoalesce = false;
       save();
       paint();
     } catch (err) {
@@ -1637,10 +3161,121 @@ const openedLevel = readLevels().find((item) => item.id === levelId);
 if (openedLevel) document.getElementById("levelName").value = openedLevel.name;
 document.getElementById("tryLevel").addEventListener("click", () => {
   save();
-  window.open("/play/?fresh=1&b=13", "nord-play");
+  window.open("/play/?fresh=1&b=41", "nord-play");
 });
-board.addEventListener("pointerdown", () => { selected = null; paint(); });
+function rectsOverlap(left, right) {
+  return left.x < right.x + right.w && left.x + left.w > right.x && left.y < right.y + right.h && left.y + left.h > right.y;
+}
+
+function pointInRect(spot, rect) {
+  return spot.x >= rect.x && spot.x <= rect.x + rect.w && spot.y >= rect.y && spot.y <= rect.y + rect.h;
+}
+
+function segmentsCross(ax, ay, bx, by, cx, cy, dx, dy) {
+  const det = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+  if (!det) return false;
+  const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / det;
+  const u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / det;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+}
+
+function segmentHitsRect(start, end, rect) {
+  if (pointInRect(start, rect) || pointInRect(end, rect)) return true;
+  const right = rect.x + rect.w;
+  const bottom = rect.y + rect.h;
+  return [
+    [rect.x, rect.y, right, rect.y],
+    [right, rect.y, right, bottom],
+    [rect.x, bottom, right, bottom],
+    [rect.x, rect.y, rect.x, bottom]
+  ].some(([x1, y1, x2, y2]) => segmentsCross(start.x, start.y, end.x, end.y, x1, y1, x2, y2));
+}
+
+function edgeHits(edge, rect) {
+  const points = pointsOf(edge);
+  for (let index = 1; index < points.length; index += 1) {
+    if (segmentHitsRect(points[index - 1], points[index], rect)) return true;
+  }
+  return false;
+}
+
+function startMarquee(event) {
+  const origin = point(event);
+  const box = document.createElement("div");
+  box.className = "marquee";
+  board.appendChild(box);
+  let moved = false;
+  const draw = (ev) => {
+    const now = point(ev);
+    const x = Math.min(origin.x, now.x);
+    const y = Math.min(origin.y, now.y);
+    const width = Math.abs(now.x - origin.x);
+    const height = Math.abs(now.y - origin.y);
+    if (width > 3 || height > 3) moved = true;
+    box.style.left = `${x}px`;
+    box.style.top = `${y}px`;
+    box.style.width = `${width}px`;
+    box.style.height = `${height}px`;
+  };
+  const up = (ev) => {
+    document.removeEventListener("pointermove", draw);
+    document.removeEventListener("pointerup", up);
+    box.remove();
+    if (!moved) {
+      if (!event.shiftKey) choose([]);
+      paint();
+      return;
+    }
+    const now = point(ev);
+    const rect = {
+      x: Math.min(origin.x, now.x),
+      y: Math.min(origin.y, now.y),
+      w: Math.abs(now.x - origin.x),
+      h: Math.abs(now.y - origin.y)
+    };
+    const hits = [];
+    state.nodes.forEach((node) => {
+      if (rectsOverlap(rect, node)) hits.push({ kind: "node", id: node.id });
+    });
+    state.edges.forEach((edge) => {
+      if (edgeHits(edge, rect)) hits.push({ kind: "edge", id: edge.id });
+    });
+    if (event.shiftKey) {
+      hits.forEach((hit) => { if (!isPicked(hit.kind, hit.id)) selection.push(hit); });
+      publishSelection();
+    } else choose(hits);
+    paint();
+  };
+  document.addEventListener("pointermove", draw);
+  document.addEventListener("pointerup", up);
+}
+
+board.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  if (event.target.closest(".node, .delay, .handle, .lane-resize, .pin, svg.wires path")) return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  event.preventDefault();
+  startMarquee(event);
+}, true);
+document.getElementById("undoStep").addEventListener("click", undo);
+document.getElementById("redoStep").addEventListener("click", redo);
+document.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.code === "KeyZ" && !event.altKey) {
+    if (isTyping(event.target)) return;
+    event.preventDefault();
+    if (event.shiftKey) redo();
+    else undo();
+    return;
+  }
+  if (event.key !== "Delete" && event.key !== "Backspace") return;
+  if (event.metaKey || event.ctrlKey || event.altKey || isTyping(event.target) || portalOpen || artifactOpen || setupOpen) return;
+  if (!selection.some((item) => item.kind === "node" || item.kind === "edge")) return;
+  event.preventDefault();
+  deleteSelection();
+});
 paint();
+past = [historySignature()];
+paintHistory();
 </script>
 </body>
 </html>

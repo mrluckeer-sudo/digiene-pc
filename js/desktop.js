@@ -451,14 +451,42 @@ function drag(bar, win) {
   });
 }
 
+function fieldSnapshot(node) {
+  return `${node.tagName}|${node.type || ""}|${node.placeholder || ""}|${node.name || ""}`;
+}
+
+function captureField(body) {
+  const active = document.activeElement;
+  if (!active || !body.contains(active)) return null;
+  const tag = active.tagName;
+  if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") return null;
+  if (tag === "INPUT" && /^(checkbox|radio|button|submit|file|hidden)$/.test(active.type)) return null;
+  return { key: fieldSnapshot(active), value: active.value, start: active.selectionStart, end: active.selectionEnd };
+}
+
+function restoreField(body, saved) {
+  if (!saved) return;
+  const match = [...body.querySelectorAll("input, textarea, select")].find((node) => fieldSnapshot(node) === saved.key);
+  if (!match) return;
+  match.value = saved.value;
+  match.focus();
+  if (typeof match.setSelectionRange === "function" && saved.start != null) {
+    try { match.setSelectionRange(saved.start, saved.end); } catch (err) { /* у части полей нет каретки */ }
+  }
+}
+
 function paint(id) {
   const win = wins.get(id);
   if (!win) return;
   const body = win.querySelector(".win-body");
+  const focused = captureField(body);
   body.replaceChildren();
-  if (window.Workplace && window.Workplace.paint(id, body)) return;
-  const painters = { mail: paintMail, messenger: paintMessenger, browser: paintBrowser, files: paintFiles, calendar: paintCalendar, security: paintSecurity, portal: paintPortal, settings: paintSettings, review: paintReview };
-  painters[id](body);
+  const handled = window.Workplace && window.Workplace.paint(id, body);
+  if (!handled) {
+    const painters = { mail: paintMail, messenger: paintMessenger, browser: paintBrowser, files: paintFiles, calendar: paintCalendar, security: paintSecurity, portal: paintPortal, settings: paintSettings, review: paintReview };
+    if (painters[id]) painters[id](body);
+  }
+  restoreField(body, focused);
 }
 
 function personLine(id) {

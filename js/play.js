@@ -36,18 +36,24 @@
 
   const taken = {};
 
+  function explicitOutcomes(node) {
+    return node && node.kind === "scene" && Array.isArray(node.outcomes) && node.outcomes.length ? node.outcomes : null;
+  }
+
   function hasPins(node) {
+    if (explicitOutcomes(node)) return true;
     return !!(node && node.kind === "action" && (node.variants || []).length);
   }
 
   function pinMatches(edge) {
     const from = nodes.find((item) => item.id === edge.from);
     if (!hasPins(from) || fired[edge.from] == null) return true;
+    if (from.kind === "scene") return (edge.fromPin || from.outcomes[0].id) === taken[edge.from];
     return (edge.fromPin || "else") === (taken[edge.from] || "else");
   }
 
   function incoming(id) {
-    return edges.filter((edge) => edge.to === id);
+    return edges.filter((edge) => edge.to === id && !edge.off);
   }
 
   function deadline(edge) {
@@ -59,7 +65,16 @@
   function cancelled(edge) {
     if (edge.mode !== "unless" || !edge.cancel || fired[edge.cancel] == null) return false;
     if (fired[edge.from] == null) return true;
-    return fired[edge.cancel] <= fired[edge.from] + deadline(edge);
+    if (fired[edge.cancel] > fired[edge.from] + deadline(edge)) return false;
+    const node = nodes.find((item) => item.id === edge.cancel);
+    const outcomes = explicitOutcomes(node);
+    const pins = Array.isArray(edge.cancelPins) ? edge.cancelPins : null;
+    if (outcomes) {
+      if (!pins) return true;
+      return pins.includes(taken[edge.cancel] || "");
+    }
+    if (!node || !(node.variants || []).length || !pins) return true;
+    return pins.includes(taken[edge.cancel] || "else");
   }
 
   function arrived(edge) {
@@ -89,14 +104,14 @@
 
   function deliver(node) {
     if (node.type === "message") return deliverMessage(node);
-    deliverMail(node);
+    return deliverMail(node);
   }
 
   function deliverMail(node) {
     const from = person(node.from) || { name: "НОРД", email: "nord@nord.example" };
     const me = player();
-    const files = node.files || [];
-    const text = `${fill(node.text)}${files.length ? `\n\nВложения: ${files.join(", ")}` : ""}`.trim();
+    const attached = attachedFiles(node.files);
+    const text = `${fill(node.text)}${attached.names.length ? `\n\nВложения: ${attached.names.join(", ")}` : ""}`.trim();
     const letter = {
       id: `play-${node.id}-${clock.now}`,
       folder: "inbox",
@@ -107,7 +122,7 @@
       cc: emailOf(node.cc) ? [{ name: (person(node.cc) || {}).name || "", email: emailOf(node.cc) }] : [],
       subject: fill(node.subject) || "(без темы)",
       stamp: stamp(),
-      files: [],
+      files: attached.ids,
       thread: [{ author: from.name, email: from.email, stamp: stamp(), text }]
     };
     state.letters = state.letters || [];
@@ -116,16 +131,20 @@
     Desk.toast({ app: "mail", title: from.name, text: letter.subject, letterId: letter.id });
     if (document.querySelector('.win[data-app="mail"]')) Desk.paint("mail");
     Desk.refreshBadges();
+    return letter;
   }
+
+  const MESSAGE_ROOMS = { "c-general": 1, "c-sales": 1, "c-projects": 1, "c-it": 1, "c-hr": 1 };
 
   function deliverMessage(node) {
     const from = person(node.from) || { name: "НОРД", email: "" };
-    const chat = chatOf(node.from) || "director";
-    const files = node.files || [];
-    const text = `${fill(node.text)}${files.length ? `\n\nВложения: ${files.join(", ")}` : ""}`.trim() || "Сообщение";
+    const speaker = chatOf(node.from) || "director";
+    const chat = MESSAGE_ROOMS[node.room] ? node.room : speaker;
+    const attached = attachedFiles(node.files);
+    const text = `${fill(node.text)}${attached.names.length ? `\n\nВложения: ${attached.names.join(", ")}` : ""}`.trim() || (attached.ids.length ? "" : "Сообщение");
     if (!state.chat) state.chat = {};
     const pack = state.chat[chat] || (state.chat[chat] = []);
-    pack.push({ id: `play-${node.id}-${clock.now}`, who: chat, text, at: stamp() });
+    pack.push({ id: `play-${node.id}-${clock.now}`, who: speaker, name: from.name, text, at: stamp(), files: attached.ids });
     state.seen = state.seen || {};
     state.seen[chat] = Math.max(0, pack.length - 1);
     persist();
@@ -187,7 +206,8 @@
       deliver(node);
       addJournalTasks(node);
     }
-    if (node && node.kind === "action") creditTasks(node, pin || "");
+    if (node && (node.kind === "action" || node.kind === "scene")) creditTasks(node, pin || "");
+    if (node && (node.kind === "action" || node.kind === "scene")) releaseScenes();
   }
 
   function settle() {
@@ -197,7 +217,17 @@
       moved = false;
       guard += 1;
       nodes.forEach((node) => {
-        if (fired[node.id] != null || node.kind === "action" || !ready(node)) return;
+        if (fired[node.id] != null || node.kind === "action") return;
+        if (node.kind === "scene") {
+          const bag = state.stage && state.stage.scenes && state.stage.scenes[node.id];
+          const wasOpen = !!(bag && bag.opened);
+          const nested = heldByScene(node.id);
+          if (!boundLost(node) && (nestOpen(node) || ready(node) || (!nested && !incoming(node.id).length))) openScene(node);
+          const now = state.stage && state.stage.scenes && state.stage.scenes[node.id];
+          if (!wasOpen && now && now.opened) moved = true;
+          return;
+        }
+        if (!ready(node)) return;
         mark(node.id);
         moved = true;
       });
@@ -208,7 +238,7 @@
   function perform(match, force, pinFor) {
     let hit = false;
     nodes.forEach((node) => {
-      if (node.kind !== "action" || fired[node.id] != null || !match(node)) return;
+      if (node.kind !== "action" || fired[node.id] != null || !match(node) || boundLost(node)) return;
       if (!force && !actionOpen(node)) return;
       mark(node.id, pinFor ? pinFor(node) : "");
       hit = true;
@@ -219,7 +249,7 @@
   function requiredIds() {
     const ids = [];
     nodes.forEach((node) => {
-      if (node.kind !== "event") return;
+      if (node.kind !== "event" && node.kind !== "scene") return;
       (node.tasks || []).forEach((task) => {
         if (task && task.required && task.id) ids.push(task.id);
       });
@@ -301,7 +331,18 @@
         to: owner.to || "",
         cc: owner.cc || "",
         subject: owner.subject || "",
-        summary: variant ? (variant.summary || owner.summary || "") : (node.summary || "")
+        summary: variant ? (variant.summary || owner.summary || "") : (node.summary || ""),
+        contractor: owner.contractor || "",
+        ok: owner.ok !== false,
+        partyName: owner.partyName || "",
+        inn: owner.inn || "",
+        bank: owner.bank || "",
+        bik: owner.bik || "",
+        ks: owner.ks || "",
+        rs: owner.rs || "",
+        artifact: owner.artifact || "",
+        paid: owner.paid !== false,
+        files: Array.isArray(owner.files) ? owner.files.slice() : []
       }];
     const pin = variant ? variant.id : "";
     return raw.map((part, index) => ({
@@ -313,7 +354,18 @@
       to: part.to || "",
       cc: part.cc || "",
       subject: part.subject || "",
-      summary: part.summary || ""
+      summary: part.summary || "",
+      contractor: part.contractor || "",
+      ok: part.ok !== false,
+      partyName: part.partyName || "",
+      inn: part.inn || "",
+      bank: part.bank || "",
+      bik: part.bik || "",
+      ks: part.ks || "",
+      rs: part.rs || "",
+      artifact: part.artifact || "",
+      paid: part.paid !== false,
+      files: Array.isArray(part.files) ? part.files.slice() : []
     }));
   }
 
@@ -332,6 +384,13 @@
       });
       if (hit) perform((item) => item.id === node.id, force, () => hit.pin);
     });
+  }
+
+  function filesFit(spec, ids) {
+    const need = Array.isArray(spec.files) ? spec.files : [];
+    if (!need.length) return true;
+    const have = (ids || []).map((id) => state.nodes[id] && state.nodes[id].artifactId).filter(Boolean);
+    return need.every((id) => have.includes(id));
   }
 
   function mailFits(spec, letter) {
@@ -398,46 +457,86 @@
     });
   }
 
+  function sceneTalkOnly(channel, address) {
+    let settled = false;
+    let live = false;
+    nodes.forEach((node) => {
+      if (node.kind !== "scene") return;
+      const bag = state.stage && state.stage.scenes && state.stage.scenes[node.id];
+      if (!bag || !bag.opened || boundLost(node) || !sceneHit(node, channel, address)) return;
+      if (fired[node.id] == null) live = true;
+      else settled = true;
+    });
+    return settled && !live;
+  }
+
   function onSent(letter) {
     const text = playerText(letter);
-    const plain = [];
-    nodes.forEach((node) => {
-      if (node.kind !== "action" || fired[node.id] != null || !actionOpen(node)) return;
-      if ((node.variants || []).length) {
-        const fits = [];
-        node.variants.forEach((variant) => specsOf(node, variant).forEach((spec) => {
-          if (spec.type === "mail" && mailFits(spec, letter)) fits.push(spec);
-        }));
-        if (fits.length) classifyFits(node, fits, letter.subject, text, true);
-        return;
-      }
-      const fits = specsOf(node).filter((spec) => spec.type === "mail" && mailFits(spec, letter));
-      if (fits.length) classifyFits(node, fits, letter.subject, text, false);
+    const mine = player().email;
+    const people = (letter.to || []).concat(letter.cc || []);
+    if (letter.from && letter.from.email && letter.from.email !== mine) people.push(letter.from);
+    const addresses = [];
+    const seenMail = new Set();
+    people.forEach((item) => {
+      const email = item && item.email;
+      if (!email || email === mine || seenMail.has(email)) return;
+      seenMail.add(email);
+      addresses.push(email);
     });
-    chooseContent(plain, letter.subject, text);
+    const talkOnly = addresses.length > 0 && addresses.every((email) => sceneTalkOnly("mail", email));
+    if (!talkOnly) {
+      const plain = [];
+      nodes.forEach((node) => {
+        if (node.kind !== "action" || fired[node.id] != null || !actionOpen(node)) return;
+        if ((node.variants || []).length) {
+          const fits = [];
+          node.variants.forEach((variant) => specsOf(node, variant).forEach((spec) => {
+            if (spec.type === "mail" && mailFits(spec, letter)) fits.push(spec);
+          }));
+          const matched = fits.filter((spec) => filesFit(spec, letter.files));
+          if (fits.length) classifyFits(node, matched, letter.subject, text, true);
+          return;
+        }
+        const fits = specsOf(node).filter((spec) => spec.type === "mail" && mailFits(spec, letter));
+        const matched = fits.filter((spec) => filesFit(spec, letter.files));
+        if (fits.length) classifyFits(node, matched, letter.subject, text, false);
+      });
+      chooseContent(plain, letter.subject, text);
+    }
+    const once = new Set();
+    addresses.forEach((email) => {
+      sceneTurn("mail", email, text, letter.sentFiles || letter.files, { letterId: letter.id, seen: once });
+    });
   }
 
   function handleChat(id, line) {
     const text = line && line.text ? line.text : "";
-    const plain = [];
-    nodes.forEach((node) => {
-      if (node.kind !== "action" || fired[node.id] != null || !actionOpen(node)) return;
-      if ((node.variants || []).length) {
-        const fits = [];
-        node.variants.forEach((variant) => specsOf(node, variant).forEach((spec) => {
-          if (spec.type === "message" && chatOf(spec.to) === id) fits.push(spec);
-        }));
-        if (fits.length) classifyFits(node, fits, "", text, true);
-        return;
-      }
-      const fits = specsOf(node).filter((spec) => spec.type === "message" && chatOf(spec.to) === id);
-      if (fits.length) classifyFits(node, fits, "", text, false);
-    });
-    chooseContent(plain, "", text);
+    if (!sceneTalkOnly("message", id)) {
+      const plain = [];
+      nodes.forEach((node) => {
+        if (node.kind !== "action" || fired[node.id] != null || !actionOpen(node)) return;
+        if ((node.variants || []).length) {
+          const fits = [];
+          node.variants.forEach((variant) => specsOf(node, variant).forEach((spec) => {
+            if (spec.type === "message" && chatOf(spec.to) === id) fits.push(spec);
+          }));
+          const matched = fits.filter((spec) => filesFit(spec, line && line.files));
+          if (fits.length) classifyFits(node, matched, "", text, true);
+          return;
+        }
+        const fits = specsOf(node).filter((spec) => spec.type === "message" && chatOf(spec.to) === id);
+        const matched = fits.filter((spec) => filesFit(spec, line && line.files));
+        if (fits.length) classifyFits(node, matched, "", text, false);
+      });
+      chooseContent(plain, "", text);
+    }
+    sceneTurn("message", id, text, line && line.files, { address: id });
     return true;
   }
 
-  function handleChannel() {
+  function handleChannel(id, line) {
+    const text = line && line.text ? line.text : "";
+    sceneTurn("channel", id, text, line && line.files, { address: id });
     return true;
   }
 
@@ -548,8 +647,23 @@
     if (!state.playReady) {
       state.letters = [];
       state.mailUi = { folder: "inbox", letter: "", mode: "read", view: "mail", compose: null };
+      applyStart();
       state.playReady = true;
       persist();
+    }
+  }
+
+  function applyStart() {
+    const settings = levelSettings();
+    if (!state.stage) state.stage = { portalIn: false, password: "", login: "", sessionsKilled: false };
+    state.stage.portalIn = settings.portalStart === true;
+    if (!state.vpn) state.vpn = { code: "", on: false };
+    if (settings.vpnCodeSet === true) {
+      state.vpn.code = vpnCode();
+      state.vpn.on = settings.vpnOn === true;
+    } else {
+      state.vpn.code = "";
+      state.vpn.on = false;
     }
   }
 
@@ -677,19 +791,593 @@
     return page;
   }
 
+  function contractorKey(item, index) {
+    if (item && item.id) return item.id;
+    const slug = String((item && (item.inn || item.name)) || "x").replace(/[^\wа-яё]+/gi, "").slice(0, 24);
+    return `co-${index}-${slug || "x"}`;
+  }
+
+  function catalogContractors() {
+    const extra = diagram.portal && Array.isArray(diagram.portal.contractors) ? diagram.portal.contractors : [];
+    const defaults = window.NordPortalData && Array.isArray(NordPortalData.contractors) ? NordPortalData.contractors : [];
+    return extra.map((item, index) => Object.assign({}, item, { pick: `level:${item.id || contractorKey(item, index)}` })).concat(defaults.map((item, index) => Object.assign({}, item, { pick: `base:${index}` })));
+  }
+
+  function sameParty(left, right) {
+    const clean = (value) => String(value || "").toLowerCase().replace(/ё/g, "е").replace(/[«»"“”]/g, "").replace(/\s+/g, " ").trim();
+    return clean(left) === clean(right);
+  }
+
+  function sameCode(left, right) {
+    return String(left || "").replace(/\s+/g, "") === String(right || "").replace(/\s+/g, "");
+  }
+
+  function onContractorCheck(node, verdict) {
+    const bill = node && node.bill;
+    if (!bill || !verdict) return;
+    const people = catalogContractors();
+    fireExact("portal", (spec) => {
+      if (spec.act !== "check" || !spec.contractor) return false;
+      const person = people.find((item) => item.pick === spec.contractor);
+      if (!person || !sameParty(person.name, bill.supplier)) return false;
+      return spec.ok === (verdict.kind === "ok");
+    });
+  }
+
+  function onContractorAdd(record) {
+    if (!record) return;
+    fireExact("portal", (spec) => spec.act === "add"
+      && sameParty(spec.partyName, record.name)
+      && sameCode(spec.inn, record.inn)
+      && sameParty(spec.bank, record.bank)
+      && sameCode(spec.bik, record.bik)
+      && sameCode(spec.ks, record.ks)
+      && sameCode(spec.rs, record.rs));
+  }
+
+  function onInvoicePaid(node, passed) {
+    if (!node) return;
+    const artifactId = node.artifactId || "";
+    fireExact("portal", (spec) => spec.act === "pay" && spec.artifact && spec.artifact === artifactId && spec.paid === !!passed);
+  }
+
+  function artifactName(item) {
+    if (item.kind === "file") {
+      const format = ["pdf", "doc", "xls", "exe"].includes(item.format) ? item.format : "pdf";
+      const raw = String(item.name || "Файл").trim();
+      return new RegExp(`\\.${format}$`, "i").test(raw) ? raw : `${raw}.${format}`;
+    }
+    return `Счёт ${item.number || item.id}.pdf`;
+  }
+
+  function materializeArtifact(bill, parent) {
+    if (!bill || !bill.id || !state.nodes) return "";
+    const id = `bill-${bill.id}`;
+    if (!state.nodes[id]) {
+      const base = { id, type: "file", name: artifactName(bill), parent, artifactId: bill.id };
+      if (bill.kind === "file") {
+        state.nodes[id] = Object.assign(base, {
+          kind: ["pdf", "doc", "xls", "exe"].includes(bill.format) ? bill.format : "pdf",
+          sealed: true,
+          note: "Этот файл нельзя открыть."
+        });
+      } else {
+        const amount = Number(bill.sum);
+        state.nodes[id] = Object.assign(base, {
+          kind: "pdf",
+          bill: {
+            number: bill.number || "",
+            supplier: bill.supplier || "",
+            inn: bill.inn || "",
+            bank: bill.bank || "",
+            bik: bill.bik || "",
+            ks: bill.ks || "",
+            rs: bill.rs || "",
+            services: Array.isArray(bill.services) ? bill.services : [],
+            sum: Number.isFinite(amount) ? `${amount.toLocaleString("ru-RU")} ₽` : String(bill.sum || "")
+          }
+        });
+      }
+    } else {
+      if (!state.nodes[id].artifactId) state.nodes[id].artifactId = bill.id;
+      if (bill.kind !== "file" && !state.nodes[id].bill) {
+        const amount = Number(bill.sum);
+        state.nodes[id].bill = {
+          number: bill.number || "",
+          supplier: bill.supplier || "",
+          inn: bill.inn || "",
+          bank: bill.bank || "",
+          bik: bill.bik || "",
+          ks: bill.ks || "",
+          rs: bill.rs || "",
+          services: Array.isArray(bill.services) ? bill.services : [],
+          sum: Number.isFinite(amount) ? `${amount.toLocaleString("ru-RU")} ₽` : String(bill.sum || "")
+        };
+      }
+    }
+    return id;
+  }
+
+  function attachedFiles(list) {
+    const names = [];
+    const ids = [];
+    const artifacts = Array.isArray(diagram.artifacts) ? diagram.artifacts : [];
+    (list || []).forEach((item) => {
+      const artifact = artifacts.find((entry) => entry.id === item);
+      if (!artifact) {
+        if (item) names.push(item);
+        return;
+      }
+      const id = materializeArtifact(artifact, artifact.inDownloads ? "downloads" : "attachments");
+      if (id) ids.push(id);
+    });
+    return { names, ids };
+  }
+
+  function placeBills() {
+    const bills = Array.isArray(diagram.artifacts) ? diagram.artifacts : [];
+    if (!state.nodes) return;
+    let changed = false;
+    bills.forEach((bill) => {
+      if (!bill || !bill.inDownloads || !bill.id) return;
+      const id = `bill-${bill.id}`;
+      const had = state.nodes[id] && state.nodes[id].artifactId && (bill.kind === "file" || state.nodes[id].bill);
+      materializeArtifact(bill, "downloads");
+      if (!had) changed = true;
+    });
+    if (changed) persist();
+  }
+
+  const SCENE_PERSONAS = ["hr", "director", "assistant", "colleague", "it", "security", "support", "ilya", "oleg", "misha", "fraud-m", "fraud-f"];
+
+  function sceneState(node) {
+    if (!state.stage) state.stage = {};
+    if (!state.stage.scenes) state.stage.scenes = {};
+    if (!state.stage.scenes[node.id]) state.stage.scenes[node.id] = { opened: false, files: [], textOk: false, lines: [] };
+    return state.stage.scenes[node.id];
+  }
+
+  function artifactLabel(id) {
+    const found = (diagram.artifacts || []).find((item) => item.id === id);
+    if (!found) return "";
+    if (found.kind === "file") {
+      const raw = String(found.name || "Файл").trim();
+      return found.format && !new RegExp(`\\.${found.format}$`, "i").test(raw) ? `${raw}.${found.format}` : raw;
+    }
+    return `Счёт ${found.number || found.id}.pdf`;
+  }
+
+  function sentArtifacts(ids) {
+    return (ids || []).map((id) => state.nodes[id] && state.nodes[id].artifactId).filter(Boolean);
+  }
+
+  const SCENE_CHANNELS = {
+    "c-general": "#общий",
+    "c-sales": "#продажи",
+    "c-projects": "#проектный-офис",
+    "c-it": "#it",
+    "c-hr": "#кадры"
+  };
+
+  function sceneLists(node) {
+    if (!node.from) return { mail: [], dm: [], channels: [] };
+    if (node.type === "message") return { mail: [], dm: [node.from], channels: [] };
+    return { mail: [node.from], dm: [], channels: [] };
+  }
+
+  function livePieces(owner) {
+    return (owner.actionGroups || []).map((group) => (group.actions || []).filter((id) => nodes.some((item) => item.id === id && (item.kind === "action" || item.kind === "scene")))).filter((ids) => ids.length);
+  }
+
+  function boundActions(owner) {
+    return livePieces(owner).length > 0;
+  }
+
+  function actionsDone(owner) {
+    const groups = livePieces(owner);
+    if (!groups.length) return false;
+    return groups.some((ids) => ids.every((id) => fired[id] != null));
+  }
+
+  function filesReady(owner, bag) {
+    const expect = owner.expectFiles || [];
+    if (!expect.length) return true;
+    return expect.every((id) => bag.files.includes(id));
+  }
+
+  function ownerMet(owner, bag) {
+    const wantsFiles = (owner.expectFiles || []).length > 0;
+    const wantsActions = boundActions(owner);
+    if (!wantsFiles && !wantsActions) return false;
+    return filesReady(owner, bag) && (!wantsActions || actionsDone(owner));
+  }
+
+  function winningOutcome(node) {
+    const bag = sceneState(node);
+    if (!bag.opened || fired[node.id] != null) return null;
+    const outcomes = explicitOutcomes(node);
+    if (outcomes) return outcomes.find((outcome) => ownerMet(outcome, bag)) || null;
+    return ownerMet(node, bag) ? { id: "" } : null;
+  }
+
+  function actionLabel(id) {
+    const node = nodes.find((item) => item.id === id);
+    if (!node) return "Действие";
+    const name = String(node.summary || node.subject || "").trim();
+    if (name) return name;
+    if (node.type === "vpn") return "VPN";
+    if (node.type === "pc") return "ПК";
+    if (node.type === "portal") return "Портал";
+    if (node.type === "message") return "Сообщение";
+    if (node.type === "mail") return "Письмо";
+    return "Действие";
+  }
+
+  function pieceLabel(id) {
+    const node = nodes.find((item) => item.id === id);
+    if (node && node.kind === "scene") return `Сцена «${String(node.subject || "").trim() || "Сцена"}»`;
+    return actionLabel(id);
+  }
+
+  function pieceState(id) {
+    const node = nodes.find((item) => item.id === id);
+    if (node && node.kind === "scene") return fired[id] != null ? "завершена" : "ещё нет";
+    return fired[id] != null ? "сделано" : "ещё нет";
+  }
+
+  function actionReport(owner) {
+    const groups = livePieces(owner);
+    if (!groups.length) return "";
+    return groups.map((ids, index) => {
+      const bits = ids.map((id) => `${pieceLabel(id)} — ${pieceState(id)}`);
+      return groups.length > 1 ? `Набор ${index + 1} (достаточно любого набора, внутри нужны все): ${bits.join(", ")}` : `Нужны все: ${bits.join(", ")}`;
+    }).join(". ");
+  }
+
+  function heldByScene(id) {
+    return nodes.some((host) => host.kind === "scene" && host.id !== id && [host].concat(explicitOutcomes(host) || []).some((owner) => (owner.actionGroups || []).some((group) => (group.actions || []).includes(id))));
+  }
+
+  function groupHas(owner, id) {
+    return !!owner && (owner.actionGroups || []).some((group) => (group.actions || []).includes(id));
+  }
+
+  function boundLost(node) {
+    const hosts = nodes.filter((host) => host.kind === "scene" && host.id !== node.id && [host].concat(explicitOutcomes(host) || []).some((owner) => groupHas(owner, node.id)));
+    if (!hosts.length) return false;
+    return hosts.every((host) => {
+      if (fired[host.id] == null) return false;
+      const outcomes = explicitOutcomes(host);
+      if (!outcomes) return false;
+      const winner = outcomes.find((item) => item.id === (taken[host.id] || ""));
+      return !groupHas(winner, node.id);
+    });
+  }
+
+  function nestOpen(node) {
+    return nodes.some((host) => {
+      if (host.kind !== "scene" || host.id === node.id) return false;
+      const bag = state.stage && state.stage.scenes && state.stage.scenes[host.id];
+      if (!bag || !bag.opened || fired[host.id] != null) return false;
+      return [host].concat(explicitOutcomes(host) || []).some((owner) => (owner.actionGroups || []).some((group) => (group.actions || []).includes(node.id)));
+    });
+  }
+
+  function releaseScenes() {
+    nodes.forEach((node) => {
+      if (node.kind !== "scene") return;
+      const winner = winningOutcome(node);
+      if (winner) mark(node.id, winner.id || "");
+    });
+  }
+
+  function sceneHit(node, channel, address) {
+    const lists = sceneLists(node);
+    if (channel === "mail") return lists.mail.some((id) => emailOf(id) === address);
+    if (channel === "channel") return lists.channels.includes(address);
+    return lists.dm.some((id) => chatOf(id) === address);
+  }
+
+  function placeLabel(sink) {
+    if (!sink) return "";
+    if (sink.channel === "mail") return "почта";
+    if (sink.channel === "channel") return SCENE_CHANNELS[sink.address] || "канал";
+    return "личное сообщение";
+  }
+
+  function openScene(node) {
+    const bag = sceneState(node);
+    if (bag.opened || fired[node.id] != null || boundLost(node)) return;
+    if (incoming(node.id).length && !ready(node) && !nestOpen(node)) return;
+    bag.opened = true;
+    bag.startedAt = clock.now;
+    bag.quietAt = clock.now;
+    addJournalTasks(node);
+    if (node.start === "player") {
+      persist();
+      return;
+    }
+    const sent = deliver(node);
+    if (sent && sent.id) bag.letterId = sent.id;
+    bag.lines.push({ from: "them", text: fill(node.text || "") });
+    persist();
+  }
+
+  function fitPrompt(prompt, room) {
+    if (prompt.length <= room) return prompt;
+    const cut = prompt.slice(0, room);
+    const sentence = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+    if (sentence > room * 0.5) return cut.slice(0, sentence + 1);
+    return cut.trim();
+  }
+
+  function sceneNote(node) {
+    const bag = sceneState(node);
+    const prompt = String(node.prompt || "").trim();
+    if (fired[node.id] != null) {
+      const outcomes = explicitOutcomes(node);
+      const chosen = outcomes ? (outcomes.find((item) => item.id === taken[node.id]) || null) : null;
+      const title = chosen ? String(chosen.name || "").trim() : "";
+      const ledger = [
+        "Исход уже выбран игрой и больше не меняется.",
+        title ? `Засчитан исход «${title}».` : "Исход засчитан.",
+        "Ответь на последнюю реплику коротко и по-человечески. Можно просто поговорить. Ничего не проси, не напоминай про файлы и действия и не начинай новую проверку."
+      ].join(" ");
+      const room = Math.max(0, 2000 - ledger.length - 1);
+      return [fitPrompt(prompt, room), ledger].filter(Boolean).join(" ").slice(0, 2000);
+    }
+    const winner = winningOutcome(node);
+    const owners = explicitOutcomes(node) || [node];
+    const known = new Set(owners.reduce((all, owner) => all.concat(owner.expectFiles || []), []));
+    const extra = bag.files.filter((id) => !known.has(id)).map((id) => artifactLabel(id) || id).filter(Boolean);
+    const blocks = owners.map((owner, index) => {
+      const name = String(owner.name || "").trim() || (owners.length > 1 ? `Исход ${index + 1}` : "Исход");
+      const expect = owner.expectFiles || [];
+      const missing = expect.filter((id) => !bag.files.includes(id));
+      const have = expect.filter((id) => !missing.includes(id)).map((id) => artifactLabel(id)).filter(Boolean);
+      const lack = missing.map((id) => artifactLabel(id) || id).filter(Boolean);
+      const ready = ownerMet(owner, bag);
+      return [
+        `${index + 1}. ${name}: ${ready ? "выполнен" : "ещё нет"}.`,
+        expect.length ? `Файлы есть: ${have.join(", ") || "ничего"}. Не хватает: ${lack.join(", ") || "ничего"}.` : "",
+        actionReport(owner)
+      ].filter(Boolean).join(" ");
+    });
+    const title = winner ? (String(winner.name || "").trim() || "исход") : "";
+    const offer = (node.offerFiles || []).map((id) => artifactLabel(id)).filter(Boolean);
+    const ledger = [
+      "Учёт исхода — факт. Исход выбирает игра, не ты. Называй эти файлы. Не говори, что ещё проверишь.",
+      winner
+        ? `Сработал исход «${title}». Поблагодари в контексте разговора. Если напишут ещё, отвечай по-человечески и ничего больше не проси.`
+        : "Исход ещё не выбран. Спроси только то, чего не хватает.",
+      offer.length ? `Можно приложить только эти файлы: ${offer.join(", ")}. Если прикладываешь, в конце реплики с новой строки напиши ФАЙЛ: и точное имя из этого списка. Каждый файл — отдельной строкой. Если не прикладываешь, не пиши слово ФАЙЛ.` : "",
+      extra.length ? `Лишнее, не зачитывать: ${extra.join(", ")}.` : "",
+      blocks.join(" ")
+    ].filter(Boolean).join(" ");
+    const room = Math.max(0, 2000 - ledger.length - (prompt ? 1 : 0));
+    const kept = fitPrompt(prompt, room);
+    return [kept, ledger].filter(Boolean).join(" ").slice(0, 2000);
+  }
+
+  function ledgerReply(node) {
+    if (fired[node.id] != null) return "Хорошо, я на связи.";
+    if (winningOutcome(node)) return "Спасибо, этого достаточно.";
+    const owner = (explicitOutcomes(node) || [node])[0];
+    const bag = sceneState(node);
+    const lack = (owner.expectFiles || []).filter((id) => !bag.files.includes(id)).map((id) => artifactLabel(id)).filter(Boolean);
+    if (lack.length) return `Пока не хватает: ${lack.join(", ")}.`;
+    return "Поняла. Я на связи по этому письму.";
+  }
+
+  function takeOffer(node, text) {
+    const names = new Map();
+    (node.offerFiles || []).forEach((id) => {
+      const label = artifactLabel(id);
+      if (label) names.set(label.toLowerCase(), id);
+    });
+    const kept = [];
+    const files = [];
+    String(text || "").split(/\n/).forEach((line) => {
+      const mark = line.trim().match(/^файл\s*:\s*(.+)$/i);
+      if (!mark) {
+        kept.push(line);
+        return;
+      }
+      const wanted = mark[1].trim().replace(/[.。]+$/, "").toLowerCase();
+      const id = names.get(wanted);
+      if (id && !files.includes(id)) files.push(id);
+    });
+    return { text: kept.join("\n").trim(), files };
+  }
+
+  function pushSceneReply(node, answer, sink, fileIds) {
+    const from = person(node.from) || { name: "НОРД", email: "nord@nord.example" };
+    const persona = SCENE_PERSONAS.includes(node.persona) ? node.persona : "hr";
+    const attached = attachedFiles(fileIds);
+    const channel = sink && sink.channel;
+    if (channel === "message" || channel === "channel") {
+      const room = sink.address;
+      if (!state.chat) state.chat = {};
+      const pack = state.chat[room] || (state.chat[room] = []);
+      pack.push({ id: `scene-${node.id}-${Date.now()}`, who: persona, name: from.name, text: answer, at: stamp(), files: attached.ids });
+      Desk.toast({ app: "messenger", chat: room, title: from.name, text: answer.slice(0, 72) });
+      if (document.querySelector('.win[data-app="messenger"]')) Desk.paint("messenger");
+    } else {
+      const me = player();
+      const bag = sceneState(node);
+      const letterId = (sink && sink.letterId) || bag.letterId;
+      const existing = (state.letters || []).find((item) => item.id === letterId && item.folder !== "trash" && item.folder !== "spam");
+      if (existing) {
+        existing.thread = existing.thread || [];
+        existing.thread.push({ author: from.name, email: from.email, stamp: stamp(), text: answer });
+        existing.files = Array.from(new Set([...(existing.files || []), ...attached.ids]));
+        existing.read = false;
+        existing.stamp = stamp();
+        existing.boxes = Array.from(new Set([...(existing.boxes || ["inbox"]), "inbox"]));
+        state.letters = [existing, ...(state.letters || []).filter((item) => item.id !== existing.id)];
+        Desk.toast({ app: "mail", title: from.name, text: existing.subject, letterId: existing.id });
+        if (document.querySelector('.win[data-app="mail"]')) Desk.paint("mail");
+      } else {
+        const letter = {
+          id: `scene-${node.id}-${Date.now()}`,
+          folder: "inbox",
+          boxes: ["inbox"],
+          read: false,
+          from: { name: from.name, email: from.email },
+          to: [{ name: me.name, email: me.email }],
+          cc: [],
+          subject: node.subject ? `Re: ${fill(node.subject)}` : "Ответ",
+          stamp: stamp(),
+          files: attached.ids,
+          thread: [{ author: from.name, email: from.email, stamp: stamp(), text: answer }]
+        };
+        state.letters = state.letters || [];
+        state.letters.unshift(letter);
+        Desk.toast({ app: "mail", title: from.name, text: letter.subject, letterId: letter.id });
+        if (document.querySelector('.win[data-app="mail"]')) Desk.paint("mail");
+      }
+    }
+    Desk.refreshBadges();
+  }
+
+  function absorbScene(node, text, got, sink) {
+    const bag = sceneState(node);
+    got.forEach((id) => { if (!bag.files.includes(id)) bag.files.push(id); });
+    const spoken = String(text || "").trim();
+    const attached = got.map((id) => artifactLabel(id) || id).filter(Boolean);
+    const where = placeLabel(sink);
+    const line = [where ? `(${where})` : "", spoken, attached.length ? `Вложения: ${attached.join(", ")}.` : ""].filter(Boolean).join(" ");
+    if (sink && sink.letterId) bag.letterId = sink.letterId;
+    bag.playerAt = clock.now;
+    bag.sentMarks = [];
+    if (line) bag.lines.push({ from: "you", text: line });
+    replyInScene(node, bag, sink);
+  }
+
+  function replyInScene(node, bag, sink) {
+    const winner = winningOutcome(node);
+    const persona = SCENE_PERSONAS.includes(node.persona) ? node.persona : "hr";
+    bag.busy = true;
+    const finish = (answer) => {
+      if (boundLost(node)) return;
+      const picked = takeOffer(node, answer);
+      const line = picked.text || ledgerReply(node);
+      bag.lines.push({ from: "them", text: line });
+      pushSceneReply(node, line, sink, picked.files);
+      if (winner) mark(node.id, winner.id || "");
+      persist();
+      settle();
+    };
+    const release = () => { bag.busy = false; };
+    if (!window.NordAI || !NordAI.enabled()) {
+      finish(ledgerReply(node));
+      release();
+      return;
+    }
+    NordAI.reply({
+      personaId: persona,
+      player: state.name,
+      channel: sink && sink.channel && sink.channel !== "mail" ? "chat" : "mail",
+      note: sceneNote(node),
+      messages: bag.lines.slice(-8).map((item) => ({
+        from: item.from === "you" ? "you" : persona,
+        role: item.from === "you" ? "user" : "assistant",
+        text: item.text
+      }))
+    }).then((res) => {
+      if (res && res.ignore) return;
+      finish(res && res.text);
+    }).finally(release);
+  }
+
+  function promptMarks(node) {
+    const prompt = String(node.prompt || "");
+    const marks = [];
+    prompt.replace(/(\d+)\s*сек/gi, (_, n) => { marks.push(Math.round(Number(n))); return _; });
+    prompt.replace(/(\d+)\s*мин/gi, (_, n) => { marks.push(Math.round(Number(n) * 60)); return _; });
+    return Array.from(new Set(marks.filter((n) => n > 0))).sort((a, b) => a - b);
+  }
+
+  function sceneSink(node, bag) {
+    if (node.type === "message") return { channel: "message", address: chatOf(node.from) };
+    return { channel: "mail", letterId: bag.letterId };
+  }
+
+  function askTime(node, bag, mark) {
+    if (bag.busy || ended || !bag.lines.length) return;
+    bag.busy = true;
+    bag.sentMarks = (bag.sentMarks || []).concat(mark);
+    const persona = SCENE_PERSONAS.includes(node.persona) ? node.persona : "hr";
+    const sink = sceneSink(node, bag);
+    const silent = bag.playerAt == null ? Math.max(0, clock.now - (bag.startedAt || clock.now)) : Math.max(0, clock.now - bag.playerAt);
+    const prompt = String(node.prompt || "").trim();
+    NordAI.reply({
+      personaId: persona,
+      player: state.name,
+      channel: sink.channel === "mail" ? "mail" : "chat",
+      note: [fitPrompt(prompt, 1400), `Игрок молчит уже ${silent} с. Только что вышел срок ${mark} с из ситуации. Напиши одну реплику по этому новому поводу. Не повторяй прошлые письма и не пиши, если этот срок ни о чём не просит.`].join(" "),
+      messages: bag.lines.slice(-8).map((item) => ({
+        from: item.from === "you" ? "you" : persona,
+        role: item.from === "you" ? "user" : "assistant",
+        text: item.text
+      }))
+    }).then((res) => {
+      const text = res && !res.ignore ? String(res.text || "").trim() : "";
+      if (!text || /^silence$/i.test(text) || ended || fired[node.id] != null || boundLost(node)) return;
+      const picked = takeOffer(node, text);
+      if (!picked.text) return;
+      bag.lines.push({ from: "them", text: picked.text });
+      bag.nudgeAt = clock.now;
+      pushSceneReply(node, picked.text, sink, picked.files);
+      persist();
+    }).finally(() => { bag.busy = false; });
+  }
+
+  function tickTimeScenes() {
+    if (ended || !window.NordAI || !NordAI.enabled()) return;
+    nodes.forEach((node) => {
+      if (node.kind !== "scene" || node.timeWatch !== true || fired[node.id] != null || boundLost(node)) return;
+      const bag = state.stage && state.stage.scenes && state.stage.scenes[node.id];
+      if (!bag || !bag.opened || bag.busy || !bag.lines.length) return;
+      const marks = promptMarks(node);
+      if (!marks.length) return;
+      const silent = bag.playerAt == null ? clock.now - (bag.startedAt || 0) : clock.now - bag.playerAt;
+      const sent = bag.sentMarks || [];
+      const due = marks.find((mark) => silent >= mark && !sent.includes(mark));
+      if (due == null) return;
+      askTime(node, bag, due);
+    });
+  }
+
+  function sceneTurn(channel, address, text, fileIds, sink) {
+    if (!address) return;
+    const seen = sink && sink.seen;
+    nodes.forEach((node) => {
+      if (node.kind !== "scene" || boundLost(node)) return;
+      if (seen && seen.has(node.id)) return;
+      const bag = sceneState(node);
+      if (!bag.opened || !sceneHit(node, channel, address)) return;
+      if (seen) seen.add(node.id);
+      absorbScene(node, text, sentArtifacts(fileIds), Object.assign({ channel, address }, sink || {}));
+    });
+  }
+
   function begin() {
     if (started) return;
     started = true;
+    placeBills();
     if (state.stage) state.stage.login = loginOf();
     if (state.stage && !String(state.stage.password || "").trim()) state.stage.password = portalPassword();
     vpnSeen = !!(state.vpn && state.vpn.on);
     clock.now = 0;
     fireExact("pc", (item) => (item.act || "boot") === "boot", true);
     refreshTasks();
+    settle();
     if (ended) return;
     clock.timer = window.setInterval(() => {
       clock.now += 1;
       settle();
+      tickTimeScenes();
     }, 1000);
   }
 
@@ -702,6 +1390,10 @@
     paintJournal,
     paintTasks,
     openTaskCount() { return stageBag().tasks.filter((task) => !task.done).length; },
+    portalContent() { return diagram.portal || { invoices: [], contractors: [] }; },
+    onContractorCheck,
+    onContractorAdd,
+    onInvoicePaid,
     richText(text) { return el("p", "", fill(text)); },
     paintBrowser() { return false; },
     handleChat,
