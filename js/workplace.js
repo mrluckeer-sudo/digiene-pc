@@ -118,6 +118,7 @@
     if (!state.eventLog) state.eventLog = [];
     if (!state.cal) state.cal = { mode: "week", cursor: dateKey(new Date()), selected: "evt_001", form: null };
     if (!state.rooms) state.rooms = seedRooms();
+    if (!state.groups) state.groups = [];
     if (!state.chatOpen) state.chatOpen = "misha";
     if (!state.seen) state.seen = { "c-general": 0, "c-sales": 1, "c-projects": 1, "c-it": 1, "c-hr": 1, misha: 0, director: 1, assistant: 1, colleague: 1, it: 1, hr: 1 };
     if (!state.hiddenMsgs) state.hiddenMsgs = [];
@@ -1080,6 +1081,44 @@
     form.reminder = box.querySelector("select").value;
   }
 
+  let levelChannels = null;
+
+  function channelList() {
+    return levelChannels || CHANNELS;
+  }
+
+  function channelMembers(id) {
+    if (levelChannels) {
+      const found = levelChannels.find((item) => item.id === id);
+      return found ? found.members.slice() : [];
+    }
+    return {
+      "c-general": Object.keys(DM_PEOPLE),
+      "c-sales": ["misha"],
+      "c-projects": ["colleague", "assistant"],
+      "c-it": ["it"],
+      "c-hr": ["hr"]
+    }[id] || [];
+  }
+
+  function applyLevelChannels(list) {
+    if (!Array.isArray(list)) {
+      levelChannels = null;
+      return;
+    }
+    levelChannels = list.map((item) => ({
+      id: String(item.id || ""),
+      title: String(item.title || "канал").replace(/^#\s*/, ""),
+      topic: String(item.topic || ""),
+      members: Array.isArray(item.members) ? item.members.filter(Boolean) : []
+    })).filter((item) => item.id);
+  }
+
+  function channelTitle(id) {
+    const found = channelList().find((item) => item.id === id);
+    return found ? `#${found.title}` : "";
+  }
+
   const CHANNELS = [
     { id: "c-general", title: "общий", topic: "Новости компании, без рабочих файлов" },
     { id: "c-sales", title: "продажи", topic: "Сделки и счета клиентов" },
@@ -1138,7 +1177,21 @@
     return String(id || "").startsWith("c-");
   }
 
+  function groupById(id) {
+    return (state.groups || []).find((item) => item.id === id) || null;
+  }
+
+  function isGroup(id) {
+    return !!groupById(id);
+  }
+
+  function personNameByChat(id) {
+    if (id === "you") return (state.name || "").trim() || "Вы";
+    return (DM_PEOPLE[id] || {}).name || "Сотрудник";
+  }
+
   function chatLines(id) {
+    if (isGroup(id)) return (state.chat[id] || []).filter((line) => line && !(state.hiddenMsgs || []).includes(line.id));
     const seed = isChannel(id) ? (state.rooms[id] || []) : dmSeed(id);
     const extra = isChannel(id) ? [] : (state.chat[id] || []);
     const roomExtra = isChannel(id) ? (state.chat[id] || []) : [];
@@ -1150,7 +1203,9 @@
   }
 
   function unreadTotal() {
-    return CHANNELS.reduce((sum, channel) => sum + unreadCountFor(channel.id), 0)
+    const groups = (state.groups || []).filter((item) => item.player !== false);
+    return channelList().reduce((sum, channel) => sum + unreadCountFor(channel.id), 0)
+      + groups.reduce((sum, item) => sum + unreadCountFor(item.id), 0)
       + Object.keys(DM_PEOPLE).reduce((sum, id) => sum + unreadCountFor(id), 0);
   }
 
@@ -1229,6 +1284,11 @@
     state.seen[id] = chatLines(id).length;
     persist();
     paintMsgBadge();
+    if (line.who === "system") return;
+    if (isGroup(id)) {
+      if (window.NORD_STAGE === "1" && window.Stage1 && Stage1.handleChannel) Stage1.handleChannel(id, line);
+      return;
+    }
     if (!isChannel(id) && !isRude(line.text)) {
       if (window.NORD_STAGE === "1" && window.Stage1 && Stage1.handleChat(id, line)) return;
       scheduleReply(id, dmReply(id, line.text));
@@ -1321,7 +1381,7 @@
   function paintMessenger(body) {
     focusComposer = !!state.chatFocus;
     state.chatFocus = false;
-    state.seen[state.chatOpen] = chatLines(state.chatOpen).length;
+    if (state.chatOpen) state.seen[state.chatOpen] = chatLines(state.chatOpen).length;
     persist();
     const shell = el("div", "slack");
     shell.append(chatSide(), chatMain(), chatAbout());
@@ -1352,8 +1412,24 @@
     const scroll = el("div", "slack-scroll");
     const query = (state.chatQuery || "").trim().toLowerCase();
     scroll.appendChild(el("p", "slack-label", "Каналы"));
-    CHANNELS.filter((channel) => !query || channel.title.includes(query)).forEach((channel) => {
+    channelList().filter((channel) => !query || channel.title.includes(query)).forEach((channel) => {
       scroll.appendChild(chatButton(channel.id, `# ${channel.title}`, null, unreadCountFor(channel.id)));
+    });
+    const chats = el("div", "slack-label-row");
+    chats.appendChild(el("p", "slack-label", "Чаты"));
+    const add = el("button", "slack-add", "+");
+    add.type = "button";
+    add.setAttribute("aria-label", "Новый чат");
+    add.addEventListener("click", () => {
+      captureComposer();
+      state.chatOpen = "";
+      state.makingChat = state.makingChat || { title: "", members: [] };
+      Desk.paint("messenger");
+    });
+    chats.appendChild(add);
+    scroll.appendChild(chats);
+    (state.groups || []).filter((group) => group.player !== false && (!query || group.title.toLowerCase().includes(query))).forEach((group) => {
+      scroll.appendChild(chatButton(group.id, group.title, null, unreadCountFor(group.id)));
     });
     scroll.appendChild(el("p", "slack-label", "Личные"));
     Object.keys(DM_PEOPLE).filter((id) => {
@@ -1433,16 +1509,23 @@
   }
 
   function chatMain() {
+    if (state.makingChat) return groupComposer();
     const id = state.chatOpen;
-    const channel = CHANNELS.find((item) => item.id === id);
-    const person = DM_PEOPLE[id];
+    const group = groupById(id);
+    const channel = channelList().find((item) => item.id === id) || (group ? { id: group.id, title: group.title, topic: group.owner === "you" ? "Вы админ" : `Админ: ${personNameByChat(group.owner)}` } : null);
+    const person = group ? null : DM_PEOPLE[id];
+    if (!channel && !person) {
+      const empty = el("div", "slack-main");
+      empty.appendChild(el("p", "quiet", "Выберите чат слева."));
+      return empty;
+    }
     const draft = state.chatDrafts[id] || { text: "", files: [] };
     const main = el("div", "slack-main");
     const head = el("div", "slack-head");
     const status = channel ? channel.topic : (state.typing && state.typing[id] ? "печатает…" : person.role);
     if (person) head.appendChild(portrait(person, "head-ava"));
     const title = el("div", "");
-    title.append(el("b", "", channel ? `# ${channel.title}` : person.name), el("p", status === "печатает…" ? "typing-status" : "quiet", status));
+    title.append(el("b", "", channel ? (group || channel.title.startsWith("#") ? channel.title : `# ${channel.title}`) : person.name), el("p", status === "печатает…" ? "typing-status" : "quiet", status));
     head.appendChild(title);
     const log = el("div", "slack-log");
     chatLines(id).forEach((line) => log.appendChild(messageRow(id, line)));
@@ -1463,7 +1546,7 @@
     attach.type = "button";
     const area = document.createElement("textarea");
     area.rows = 1;
-    area.placeholder = channel ? `Написать в #${channel.title}` : `Сообщение для ${person.name.split(" ")[0]}`;
+    area.placeholder = channel ? `Написать в ${group ? group.title : "#" + channel.title}` : `Сообщение для ${person.name.split(" ")[0]}`;
     area.value = draft.text || "";
     attach.addEventListener("click", () => {
       saveChatDraft(id, area.value);
@@ -1598,18 +1681,189 @@
     return el("span", `${cls} msg-ava`, (person.name || "Н").slice(0, 1));
   }
 
+  function groupComposer() {
+    const draft = state.makingChat;
+    const main = el("div", "group-form");
+    main.append(el("h2", "", "Новый чат"), el("p", "quiet", "Вы будете админом и сможете звать людей."));
+    const title = document.createElement("input");
+    title.type = "text";
+    title.placeholder = "Название";
+    title.value = draft.title || "";
+    title.addEventListener("input", () => { draft.title = title.value; });
+    main.appendChild(title);
+    const picks = el("div", "member-pick");
+    Object.keys(DM_PEOPLE).forEach((id) => {
+      if (window.NORD_STAGE === "1" && id === "ilya" && (!state.stage || state.stage.ilyaPhase === "none")) return;
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.checked = (draft.members || []).includes(id);
+      input.addEventListener("change", () => {
+        const current = draft.members || [];
+        draft.members = input.checked ? current.concat(id) : current.filter((item) => item !== id);
+      });
+      label.append(input, document.createTextNode(DM_PEOPLE[id].name));
+      picks.appendChild(label);
+    });
+    main.appendChild(picks);
+    const create = el("button", "btn", "Создать");
+    create.type = "button";
+    create.addEventListener("click", () => {
+      const name = String(draft.title || "").trim() || "Новый чат";
+      const members = (draft.members || []).slice();
+      const group = { id: uid("g"), title: name, topic: "", owner: "you", members, player: true };
+      state.groups.push(group);
+      state.makingChat = null;
+      const called = members.map(personNameByChat).filter((item) => item && item !== "Сотрудник");
+      postChat(group.id, { who: "system", name: "НОРД", text: called.length ? `Вы создали чат и позвали: ${called.join(", ")}.` : "Вы создали чат." });
+      if (window.NORD_PLAY && window.Stage1 && Stage1.onChat) Stage1.onChat("create", { title: group.title, chatId: group.id, members: members.slice() });
+      openChat(group.id);
+    });
+    main.appendChild(create);
+    const cancel = el("button", "btn ghost", "Отмена");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => {
+      state.makingChat = null;
+      if (!state.chatOpen) state.chatOpen = "misha";
+      Desk.paint("messenger");
+    });
+    main.appendChild(cancel);
+    return main;
+  }
+
+  function openChannel(spec) {
+    if (!state.groups) state.groups = [];
+    if (!state.chat) state.chat = {};
+    let group = state.groups.find((item) => item.id === spec.id);
+    const created = !group;
+    if (!group) {
+      group = {
+        id: spec.id,
+        title: String(spec.title || "").trim() || "канал",
+        topic: "",
+        owner: spec.owner || "you",
+        members: (spec.members || []).filter((id) => id && id !== spec.owner),
+        player: spec.player !== false
+      };
+      state.groups.push(group);
+    }
+    const pack = state.chat[group.id] || (state.chat[group.id] = []);
+    const at = nowStamp();
+    if (created) {
+      const called = group.members.map(personNameByChat).filter((item) => item && item !== "Сотрудник");
+      const tail = called.length ? ` В канале: ${called.join(", ")}.` : "";
+      pack.push({ id: uid("msg"), who: "system", name: "НОРД", text: `${spec.ownerName || personNameByChat(group.owner)} создал канал «${group.title}».${group.player ? " Вас тоже позвали." : ""}${tail}`, at });
+    }
+    if (spec.text) pack.push({ id: uid("msg"), who: spec.owner, name: spec.ownerName || personNameByChat(spec.owner), text: spec.text, at, files: spec.files || [] });
+    const viewing = state.chatOpen === group.id;
+    state.seen[group.id] = viewing ? chatLines(group.id).length : (state.seen[group.id] || 0);
+    persist();
+    paintMsgBadge();
+    if (document.querySelector('.win[data-app="messenger"]')) Desk.paint("messenger");
+    if (group.player && (created || spec.text)) Desk.toast({ app: "messenger", chat: group.id, title: spec.ownerName || group.title, text: spec.text || `Канал «${group.title}»` });
+    return group;
+  }
+
+  function findGroup(spec) {
+    const title = String(spec && spec.title || "").trim().toLowerCase();
+    return (state.groups || []).find((item) => (spec.id && item.id === spec.id) || (title && item.title.trim().toLowerCase() === title)) || null;
+  }
+
+  function changeGroup(spec) {
+    const group = findGroup(spec);
+    if (!group || !spec.person) return group;
+    const name = spec.personName || personNameByChat(spec.person);
+    if (spec.act === "add") {
+      if (spec.person === group.owner || group.members.includes(spec.person)) return group;
+      group.members.push(spec.person);
+      postChat(group.id, { who: "system", name: "НОРД", text: `${name} теперь в чате.` });
+    }
+    if (spec.act === "remove") {
+      if (!group.members.includes(spec.person)) return group;
+      group.members = group.members.filter((item) => item !== spec.person);
+      postChat(group.id, { who: "system", name: "НОРД", text: `${name} больше не в чате.` });
+    }
+    if (document.querySelector('.win[data-app="messenger"]')) Desk.paint("messenger");
+    return group;
+  }
+
   function chatAbout() {
+    if (state.makingChat) {
+      const aside = el("aside", "slack-about");
+      aside.append(el("h2", "", "Новый чат"), el("p", "", "Вы будете админом: сможете звать людей и убирать их из чата."));
+      return aside;
+    }
     const aside = el("aside", "slack-about");
     const id = state.chatOpen;
-    const channel = CHANNELS.find((item) => item.id === id);
+    const group = groupById(id);
+    if (group) {
+      aside.append(el("h2", "", group.title), el("p", "quiet", group.owner === "you" ? "Вы админ" : `Админ: ${personNameByChat(group.owner)}`));
+      aside.appendChild(el("p", "k", "Участники"));
+      const list = el("div", "member-list");
+      const addMember = (name, removeId) => {
+        const row = el("div", "member-row");
+        row.appendChild(el("i", "member-ava", (name || "Н").slice(0, 1)));
+        const who = el("span", "", name);
+        who.title = name;
+        row.appendChild(who);
+        if (removeId && group.owner === "you") {
+          const drop = el("button", "", "убрать");
+          drop.type = "button";
+          drop.addEventListener("click", () => {
+            changeGroup({ id: group.id, act: "remove", person: removeId, personName: name });
+            if (window.NORD_PLAY && window.Stage1 && Stage1.onChat) Stage1.onChat("remove", { title: group.title, chatId: group.id, person: removeId });
+          });
+          row.appendChild(drop);
+        }
+        list.appendChild(row);
+      };
+      if (group.player !== false) addMember((state.name || "").trim() || "Вы", "");
+      if (group.owner !== "you") addMember(personNameByChat(group.owner), "");
+      group.members.forEach((member) => addMember(personNameByChat(member), member));
+      aside.appendChild(list);
+      if (group.owner === "you") {
+        const toggle = el("button", "invite-toggle", state.chatInvite === group.id ? "Скрыть" : "Позвать");
+        toggle.type = "button";
+        toggle.addEventListener("click", () => {
+          state.chatInvite = state.chatInvite === group.id ? "" : group.id;
+          Desk.paint("messenger");
+        });
+        aside.appendChild(toggle);
+        if (state.chatInvite === group.id) {
+          const picks = el("div", "invite-list");
+          let any = false;
+          Object.keys(DM_PEOPLE).forEach((personId) => {
+            if (group.members.includes(personId) || personId === group.owner) return;
+            if (window.NORD_STAGE === "1" && personId === "ilya" && (!state.stage || state.stage.ilyaPhase === "none")) return;
+            any = true;
+            const pick = el("button", "", "");
+            pick.type = "button";
+            pick.append(el("i", "member-ava", DM_PEOPLE[personId].name.slice(0, 1)), el("span", "", DM_PEOPLE[personId].name));
+            pick.addEventListener("click", () => {
+              changeGroup({ id: group.id, act: "add", person: personId });
+              if (window.NORD_PLAY && window.Stage1 && Stage1.onChat) Stage1.onChat("add", { title: group.title, chatId: group.id, person: personId });
+            });
+            picks.appendChild(pick);
+          });
+          if (!any) picks.appendChild(el("p", "quiet", "Больше некого звать."));
+          aside.appendChild(picks);
+        }
+      }
+      return aside;
+    }
+    const channel = channelList().find((item) => item.id === id);
     if (channel) {
-      aside.append(el("h2", "", "О канале"), el("p", "", channel.topic), el("p", "k", "Участники"));
-      const members = { "c-general": Object.keys(DM_PEOPLE), "c-sales": ["misha"], "c-projects": ["colleague", "assistant"], "c-it": ["it"], "c-hr": ["hr"] }[id] || [];
-      members.forEach((member) => aside.appendChild(el("p", "", DM_PEOPLE[member].name)));
+      aside.append(el("h2", "", "О канале"), el("p", "", channel.topic || "Канал уровня"), el("p", "k", "Участники"));
+      const members = channelMembers(id);
+      members.forEach((member) => aside.appendChild(el("p", "", personNameByChat(member))));
       aside.appendChild(el("p", "quiet", `${members.length + 1} участника, включая вас`));
       return aside;
     }
     const person = DM_PEOPLE[id];
+    if (!person) {
+      aside.append(el("h2", "", "Сообщения"), el("p", "", "Выберите чат слева."));
+      return aside;
+    }
     aside.appendChild(portrait(person, "about-ava"));
     aside.append(el("h2", "", person.name), el("p", "", person.role), el("p", "k", "Город"), el("p", "", person.city));
     const contact = CONTACTS.find((item) => DM_EMAIL[item.email] === id);
@@ -3472,6 +3726,6 @@
   }
 
   window.NordCoach = { vpn: offerVpnCoach, pay: offerPayCoach };
-  window.Workplace = { paint, dress, boot };
+  window.Workplace = { paint, dress, boot, openChannel, changeGroup, applyLevelChannels, channelTitle };
   boot();
 }());

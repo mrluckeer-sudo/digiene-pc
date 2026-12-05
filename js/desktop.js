@@ -885,8 +885,17 @@ function toast(options) {
   if (!layer) return;
   const node = el("button", "toast");
   node.type = "button";
-  if (options.icon) node.appendChild(img(options.icon, ""));
+  const app = APPS.find((item) => item.id === options.app);
+  const mark = el("span", "toast-mark");
+  if (options.icon) mark.appendChild(img(options.icon, ""));
+  if (app && (!options.icon || app.icon !== options.icon)) {
+    const badge = img(app.icon, app.title);
+    badge.className = options.icon ? "badge" : "";
+    mark.appendChild(badge);
+  }
+  if (mark.childNodes.length) node.appendChild(mark);
   const text = el("span", "toast-text");
+  if (app) text.appendChild(el("i", "", app.title));
   text.append(el("b", "", options.title), el("span", "", options.text));
   node.appendChild(text);
   let gone = false;

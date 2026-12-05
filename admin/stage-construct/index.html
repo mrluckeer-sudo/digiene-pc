@@ -127,7 +127,7 @@
   .vpn { display: flex; gap: 8px; }
   .vpn button.on { background: var(--work); }
   .modal-back { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 28px; background: rgba(27, 42, 74, .45); }
-  .modal { width: min(1040px, 100%); height: min(760px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: white; border-radius: 22px; overflow: hidden; box-shadow: 0 24px 60px rgba(27, 42, 74, .28); }
+  .modal { width: min(1240px, 100%); height: min(760px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: white; border-radius: 22px; overflow: hidden; box-shadow: 0 24px 60px rgba(27, 42, 74, .28); }
   .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
   .modal-head h2 { margin: 0; font-size: 22px; }
   .modal-head button, .artifact-form button, .format button { height: 40px; border: 0; border-radius: 999px; padding: 0 14px; background: var(--ink); color: white; font-weight: 700; cursor: pointer; }
@@ -169,7 +169,7 @@
   .portal-item small { color: #4d5b73; font-size: 12px; font-weight: 650; }
   .portal-acts { display: flex; gap: 8px; margin-top: 6px; }
   .portal-col .portal-acts button { width: auto; height: 32px; padding: 0 12px; }
-  .setup-body { min-height: 0; display: grid; grid-template-columns: 360px minmax(0, 1fr); }
+  .setup-body { min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 340px; }
   .setup-col { min-height: 0; overflow: auto; padding: 18px 20px 24px; }
   .setup-col + .setup-col { border-left: 1px solid var(--line); }
   .setup-col h2 { margin: 0 0 8px; font-size: 18px; }
@@ -190,7 +190,8 @@
   .setup-person b { font-size: 14px; }
   .setup-person small { margin-top: 2px; color: #4d5b73; font-size: 12px; font-weight: 650; }
   .setup-col .setup-person button { width: auto; height: 32px; }
-  .setup-form { margin-bottom: 14px; padding: 12px 12px 4px; background: var(--paper); border-radius: 14px; }
+  .setup-channel { margin: 0 0 12px; padding: 12px; background: var(--paper); border-radius: 14px; }
+  .setup-channel .check { display: flex; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -726,7 +727,8 @@ function actTitle(list, id) {
   return found ? found[1] : list[0][1];
 }
 
-const ACTION_KINDS = [["vpn", "VPN"], ["pc", "ПК"], ["portal", "Портал"], ["mail", "Почта"], ["message", "Сообщение"]];
+const ACTION_KINDS = [["vpn", "VPN"], ["pc", "ПК"], ["portal", "Портал"], ["mail", "Почта"], ["message", "Сообщение"], ["chat", "Чаты"]];
+const CHAT_ACTS = [["create", "Создание чата"], ["add", "Добавление участника"], ["remove", "Удаление участника"]];
 
 function blankPart(type) {
   return {
@@ -795,6 +797,7 @@ function kindTitle(part) {
     return actTitle(PORTAL_ACTS, part.act || "login");
   }
   if (part.type === "message") return "Сообщение";
+  if (part.type === "chat") return actTitle(CHAT_ACTS, part.act || "create");
   return part.subject || "Письмо";
 }
 function headlineOf(node) {
@@ -806,6 +809,7 @@ function headlineOf(node) {
   if (types[0] === "pc") return "ПК";
   if (types[0] === "portal") return "Портал";
   if (types[0] === "message") return "Сообщение";
+  if (types[0] === "chat") return "Чаты";
   return "Письмо";
 }
 
@@ -824,6 +828,7 @@ function titleOf(node) {
     if (parts.length > 1) return "Действие";
     return kindTitle(parts[0]);
   }
+  if (node.kind === "event" && node.type === "chat") return actTitle(CHAT_ACTS, node.chatAct || "create");
   if (node.kind === "event" && node.type === "mail") return node.subject ? node.subject : "Письмо";
   if (node.kind === "scene") return node.subject ? node.subject : "Сцена";
   return "Сообщение";
@@ -872,6 +877,8 @@ function detailOf(node) {
     return `${personName(node.to)}${count ? " · " + count + " вар." : node.summary ? " · " + node.summary : ""}`;
   }
   if (node.kind === "event" && node.type === "mail") return eventDetail(node, [personName(node.from), node.subject]);
+  if (node.kind === "event" && node.type === "chat") return eventDetail(node, [personName(node.from), node.subject]);
+  if (node.kind === "event" && node.type === "channel") return eventDetail(node, [personName(node.from), node.subject || "канал"]);
   if (node.kind === "event" && node.type === "message") return eventDetail(node, [personName(node.from), messagePlaceName(node.room)]);
   if (node.kind === "scene") {
     const bits = [personName(node.from)];
@@ -879,6 +886,7 @@ function detailOf(node) {
     const actions = owners.reduce((sum, owner) => sum + (owner.actionGroups || []).reduce((count, group) => count + ((group.actions || []).length), 0), 0);
     const files = owners.reduce((sum, owner) => sum + ((owner.expectFiles || []).length), 0);
     if (node.start === "player") bits.push("начинает игрок");
+    if ((node.cast || []).length) bits.push(`участники: ${node.cast.length + 1}`);
     if ((node.outcomes || []).length) bits.push(`выходы: ${node.outcomes.length}`);
     if (files) bits.push(`ждёт файлов: ${files}`);
     if (actions) bits.push(`в исходах: ${actions}`);
@@ -973,7 +981,7 @@ function paint() {
       if (!detail) small.hidden = true;
       card.append(Object.assign(document.createElement("strong"), { textContent: titleOf(node) }), small);
       if (node.kind === "event") {
-        card.appendChild(Object.assign(document.createElement("b"), { className: "tag", textContent: node.type === "message" ? "Сообщение" : "Почта" }));
+        card.appendChild(Object.assign(document.createElement("b"), { className: "tag", textContent: node.type === "chat" ? "Чаты" : node.type === "channel" ? "Канал" : node.type === "message" ? "Сообщение" : "Почта" }));
       }
       if (node.kind === "scene") {
         card.appendChild(Object.assign(document.createElement("b"), { className: "tag", textContent: "Сцена" }));
@@ -1647,8 +1655,19 @@ const MESSAGE_PLACES = [
   ["c-hr", "#кадры"]
 ];
 
+function messagePlaces(includeDm) {
+  const list = includeDm ? [["", "Личные сообщения"]] : [];
+  levelChannels().forEach((item) => {
+    if (item.id) list.push([item.id, `#${String(item.title || "").trim() || "канал"}`]);
+  });
+  state.nodes.filter((node) => node.kind === "event" && node.type === "channel").forEach((node) => {
+    list.push([`room-${node.id}`, `#${String(node.subject || "").trim() || "новый канал"}`]);
+  });
+  return list;
+}
+
 function messagePlaceName(id) {
-  const found = MESSAGE_PLACES.find((item) => item[0] === id);
+  const found = messagePlaces(true).find((item) => item[0] === (id || ""));
   return found ? found[1] : "Личные сообщения";
 }
 
@@ -1830,6 +1849,10 @@ function partFields(part) {
     box.appendChild(field("Флаг", row));
     return box;
   }
+  if (part.type === "chat") {
+    paintChatAct(box, part, false);
+    return box;
+  }
   if (part.type === "pc" || part.type === "portal") {
     const list = part.type === "pc" ? PC_ACTS : PORTAL_ACTS;
     if (!list.some((item) => item[0] === part.act)) part.act = list[0][0];
@@ -1969,17 +1992,28 @@ function paintVariants(node) {
 
 function paintEvent(node) {
   const type = document.createElement("select");
-  [["mail", "Почта"], ["message", "Сообщение"]].forEach(([id, title]) => type.appendChild(new Option(title, id)));
-  type.value = node.type === "message" ? "message" : "mail";
+  [["mail", "Почта"], ["message", "Сообщение"], ["channel", "Канал"], ["chat", "Действие с чатами"]].forEach(([id, title]) => type.appendChild(new Option(title, id)));
+  type.value = node.type === "message" || node.type === "channel" || node.type === "chat" ? node.type : "mail";
   type.addEventListener("change", () => { node.type = type.value; save(); paint(); });
   side.appendChild(field("Тип", type));
   const from = selectPeople(node.from, false);
   from.addEventListener("change", () => { node.from = from.value; save(); paint(); });
-  side.appendChild(field("Отправитель", from));
-  if (node.type === "message") {
+  side.appendChild(field(node.type === "channel" ? "Кто создаёт" : node.type === "chat" ? "Кто делает" : "Отправитель", from));
+  if (node.type === "chat") {
+    paintChatAct(side, node, true);
+    paintEventTasks(node);
+    return;
+  }
+  if (node.type === "channel") {
+    const title = Object.assign(document.createElement("input"), { value: node.subject || "", placeholder: "Название канала" });
+    title.addEventListener("input", () => { node.subject = title.value; save(); paintCardsOnly(); });
+    side.appendChild(field("Название", title));
+    paintChannelInvite(node);
+    side.append(Object.assign(document.createElement("p"), { textContent: "Персонаж создаёт канал и зовёт отмеченных. Игрок в чужом канале не админ." }));
+  } else if (node.type === "message") {
     const place = document.createElement("select");
-    MESSAGE_PLACES.forEach(([id, title]) => place.appendChild(new Option(title, id)));
-    place.value = MESSAGE_PLACES.some((item) => item[0] === node.room) ? node.room : "";
+    messagePlaces(true).forEach(([id, title]) => place.appendChild(new Option(title, id)));
+    place.value = messagePlaces(true).some((item) => item[0] === node.room) ? node.room : "";
     place.addEventListener("change", () => { node.room = place.value; save(); paintCardsOnly(); });
     side.appendChild(field("Куда", place));
   } else {
@@ -1987,17 +2021,71 @@ function paintEvent(node) {
     cc.addEventListener("change", () => { node.cc = cc.value; save(); });
     side.appendChild(field("Копия", cc));
   }
-  if (node.type !== "message") {
+  if (node.type === "mail") {
     const subject = Object.assign(document.createElement("input"), { value: node.subject || "" });
     subject.addEventListener("input", () => { node.subject = subject.value; save(); paintCardsOnly(); });
     side.appendChild(field("Тема", subject));
   }
   const text = Object.assign(document.createElement("textarea"), { value: node.text || "" });
   text.addEventListener("input", () => { node.text = text.value; save(); paintCardsOnly(); });
-  side.appendChild(field("Текст", text));
+  side.appendChild(field(node.type === "channel" ? "Первое сообщение" : "Текст", text));
   side.append(Object.assign(document.createElement("p"), { textContent: "В теме и тексте можно писать {Имя}, {Фамилия}, {логин} и {текущий пароль}. Подставятся имя, фамилия, логин и пароль портала на этот момент." }));
   paintAttachments(side, node);
   paintEventTasks(node);
+}
+
+function paintChatAct(parent, owner, asEvent) {
+  const key = asEvent ? "chatAct" : "act";
+  if (!CHAT_ACTS.some((item) => item[0] === owner[key])) owner[key] = "create";
+  const act = document.createElement("select");
+  CHAT_ACTS.forEach(([id, title]) => act.appendChild(new Option(title, id)));
+  act.value = owner[key];
+  act.addEventListener("change", () => { owner[key] = act.value; save(); paint(); });
+  parent.appendChild(field("Что происходит", act));
+  const title = Object.assign(document.createElement("input"), { value: owner.subject || "", placeholder: "Название чата" });
+  title.addEventListener("input", () => { owner.subject = title.value; save(); paintCardsOnly(); });
+  parent.appendChild(field("Название чата", title));
+  if (owner[key] === "create") {
+    paintChannelInvite(owner, parent, asEvent ? owner.from : "");
+    if (asEvent) parent.append(Object.assign(document.createElement("p"), { textContent: "Персонаж создаёт чат с этим названием и зовёт отмеченных. Админ — он, не игрок." }));
+    else parent.append(Object.assign(document.createElement("p"), { textContent: "Срабатывает, когда игрок создаёт чат с этим названием. Отмеченные люди должны быть среди приглашённых." }));
+    return;
+  }
+  const who = selectPeople(owner.to, false);
+  who.addEventListener("change", () => { owner.to = who.value; save(); paint(); });
+  parent.appendChild(field(owner[key] === "add" ? "Кого добавить" : "Кого убрать", who));
+  parent.append(Object.assign(document.createElement("p"), { textContent: owner[key] === "add" ? "Срабатывает, когда этого человека зовут в чат с таким названием." : "Срабатывает, когда этого человека убирают из чата с таким названием." }));
+}
+
+function paintChannelInvite(node, parent, skipId) {
+  const host = parent || side;
+  if (!Array.isArray(node.invite)) node.invite = [];
+  const box = document.createElement("div");
+  box.className = "credits";
+  state.people.forEach((human) => {
+    if ((skipId && human.id === skipId) || (!parent && human.id === node.from)) return;
+    const label = document.createElement("label");
+    label.className = "check";
+    const input = Object.assign(document.createElement("input"), { type: "checkbox" });
+    input.checked = node.invite.includes(human.id);
+    input.addEventListener("change", () => {
+      const current = Array.isArray(node.invite) ? node.invite : [];
+      node.invite = input.checked ? current.concat(human.id) : current.filter((id) => id !== human.id);
+      save();
+    });
+    label.append(input, document.createTextNode(human.name));
+    box.appendChild(label);
+  });
+  host.appendChild(field("Кого звать", box));
+  if (node.kind === "event" || !parent) {
+    const player = document.createElement("label");
+    player.className = "check";
+    const pin = Object.assign(document.createElement("input"), { type: "checkbox" });
+    pin.checked = node.invitePlayer !== false;
+    pin.addEventListener("change", () => { node.invitePlayer = pin.checked; save(); });
+    player.append(pin, document.createTextNode("Позвать игрока"));
+    host.appendChild(player);
+  }
 }
 
 function paintAttachments(parent, owner, bagKey, title) {
@@ -2063,12 +2151,27 @@ function paintScene(node) {
     modes.appendChild(button);
   });
   side.appendChild(field("Кто начинает", modes));
-  side.append(Object.assign(document.createElement("p"), { textContent: byPlayer ? "Письмо само не отправляется. Сцена ждёт, пока игрок напишет этому человеку. Отвечает модель." : "Когда сцена открылась, этот человек сам отправляет первое письмо." }));
+  side.append(Object.assign(document.createElement("p"), { textContent: byPlayer ? "Письмо само не отправляется. Сцена ждёт, пока игрок напишет в этот разговор. Ему отвечает тот, у кого нажато «Отвечает игроку», затем в ту же ленту вступают остальные." : "Первый участник отправляет письмо. Через несколько секунд остальные отвечают в той же переписке, каждый по своему промпту. Игрок может вклиниться." }));
   const type = document.createElement("select");
   [["mail", "Почта"], ["message", "Сообщение"]].forEach(([id, title]) => type.appendChild(new Option(title, id)));
   type.value = node.type === "message" ? "message" : "mail";
-  type.addEventListener("change", () => { node.type = type.value; save(); paint(); });
-  side.appendChild(field(byPlayer ? "Куда пишет игрок" : "Первое сообщение", type));
+  type.addEventListener("change", () => {
+    node.type = type.value;
+    if (node.type === "message" && (node.cast || []).length && !messagePlaces(false).some((item) => item[0] === node.room)) node.room = "c-general";
+    save();
+    paint();
+  });
+  side.appendChild(field(byPlayer ? "Куда пишет игрок" : "Где разговор", type));
+  if (node.type === "message") {
+    const many = (node.cast || []).length > 0;
+    const places = messagePlaces(!many);
+    const place = document.createElement("select");
+    places.forEach(([id, title]) => place.appendChild(new Option(title, id)));
+    place.value = places.some((item) => item[0] === (node.room || "")) ? (node.room || "") : places[0][0];
+    place.addEventListener("change", () => { node.room = place.value; save(); paintCardsOnly(); });
+    side.appendChild(field("Куда", place));
+    if (!many) side.append(Object.assign(document.createElement("p"), { textContent: "Пока участник один, можно оставить личные сообщения. Второй человек переводит разговор в канал." }));
+  }
   const from = selectPeople(node.from, false);
   from.addEventListener("change", () => { node.from = from.value; save(); paint(); });
   side.appendChild(field(byPlayer ? "Кому" : "Кто пишет", from));
@@ -2077,6 +2180,7 @@ function paintScene(node) {
   voice.value = SCENE_VOICES.some((item) => item[0] === node.persona) ? node.persona : "hr";
   voice.addEventListener("change", () => { node.persona = voice.value; save(); });
   side.appendChild(field("Голос модели", voice));
+  paintReply(side, node, "lead");
   if (byPlayer) {
     const name = Object.assign(document.createElement("input"), { value: node.subject || "", placeholder: "Как подписать сцену на схеме" });
     name.addEventListener("input", () => { node.subject = name.value; save(); paintCardsOnly(); });
@@ -2094,30 +2198,113 @@ function paintScene(node) {
     paintAttachments(side, node, "files", "Вложения первого письма");
   }
   paintAttachments(side, node, "offerFiles", "Какие файлы персонаж может прислать");
-  side.append(Object.assign(document.createElement("p"), { textContent: "Модель прикладывает файл из этого списка, только если так выходит по промпту сцены. Файл, которого здесь нет, она прислать не может." }));
+  side.append(Object.assign(document.createElement("p"), { textContent: "Модель прикладывает файл из этого списка, только если так выходит по промпту. Файл, которого здесь нет, она прислать не может." }));
+  paintQuiet(side, node, node);
+  paintTimePrompt(side, node, "Промпт того, кто начинает");
+  paintCast(node);
   paintSceneGoals(node);
+  paintEventTasks(node, "Когда сцена дошла по схеме, задачи появятся во вкладке «Задачи» на портале и в виджете на столе. Обязательные нужно закрыть, чтобы стала доступна кнопка «Завершить дела».");
+  paintCredits(side, node, "doneTasks");
+}
+
+function paintReply(parent, node, id) {
+  const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Отвечает игроку" });
+  button.className = (node.replyId || "lead") === id ? "on" : "ghost";
+  button.addEventListener("click", () => { node.replyId = id; save(); paint(); });
+  parent.appendChild(button);
+}
+
+function paintQuiet(parent, node, owner) {
+  const outcomes = sceneOutcomes(node);
+  if (!outcomes.length) return;
+  if (!Array.isArray(owner.quiet)) owner.quiet = [];
+  outcomes.forEach((outcome) => {
+    const label = document.createElement("label");
+    label.className = "check";
+    const input = Object.assign(document.createElement("input"), { type: "checkbox" });
+    input.checked = owner.quiet.includes(outcome.id);
+    input.addEventListener("change", () => {
+      const current = Array.isArray(owner.quiet) ? owner.quiet : [];
+      owner.quiet = input.checked ? current.concat(outcome.id) : current.filter((item) => item !== outcome.id);
+      save();
+    });
+    const name = String(outcome.name || "").trim() || "исхода";
+    label.append(input, document.createTextNode(`Молчит после «${name}»`));
+    parent.appendChild(label);
+  });
+}
+
+function paintTimePrompt(parent, owner, title) {
   const time = document.createElement("label");
   time.className = "check";
   const timeInput = Object.assign(document.createElement("input"), { type: "checkbox" });
-  timeInput.checked = node.timeWatch === true;
-  timeInput.addEventListener("change", () => { node.timeWatch = timeInput.checked; save(); });
+  timeInput.checked = owner.timeWatch === true;
+  timeInput.addEventListener("change", () => { owner.timeWatch = timeInput.checked; save(); });
   time.append(timeInput, document.createTextNode("Ориентировка по времени"));
-  side.appendChild(time);
-  side.append(Object.assign(document.createElement("p"), { textContent: "Пока сцена не завершена, игра смотрит сроки в промпте: «20 секунд», «30 секунд». Следующее письмо уходит один раз, когда молчание игрока доходит до такого срока. Пока срок не вышел, писем нет. Ответ игрока начинает отсчёт заново." }));
-  const prompt = Object.assign(document.createElement("textarea"), { value: node.prompt || "" });
+  parent.appendChild(time);
+  parent.append(Object.assign(document.createElement("p"), { textContent: "Сроки из этого промпта: «20 секунд», «30 секунд». Реплика уходит один раз, когда молчание доходит до срока. Ответ игрока начинает отсчёт заново." }));
+  const prompt = Object.assign(document.createElement("textarea"), { value: owner.prompt || "" });
   const meter = document.createElement("p");
   const paintMeter = () => {
-    const count = String(node.prompt || "").trim().length;
+    const count = String(owner.prompt || "").trim().length;
     meter.textContent = count > 1700
-      ? `Промпт: ${count} знаков. В запрос влезает 2000 вместе с учётом файлов и действий, и учёт не обрезается. Конец такого промпта до модели не дойдёт.`
+      ? `Промпт: ${count} знаков. В запрос влезает 2000 вместе с учётом файлов и действий, и учёт не обрезается.`
       : `Промпт: ${count} знаков. К нему дописывается, каких файлов и действий ещё не хватает.`;
   };
-  prompt.addEventListener("input", () => { node.prompt = prompt.value; save(); paintMeter(); });
+  prompt.addEventListener("input", () => { owner.prompt = prompt.value; save(); paintMeter(); });
   paintMeter();
-  side.appendChild(field("Промпт сцены", prompt));
-  side.appendChild(meter);
-  paintEventTasks(node, "Когда сцена дошла по схеме, задачи появятся во вкладке «Задачи» на портале и в виджете на столе. Обязательные нужно закрыть, чтобы стала доступна кнопка «Завершить дела».");
-  paintCredits(side, node, "doneTasks");
+  parent.appendChild(field(title, prompt));
+  parent.appendChild(meter);
+}
+
+function paintCast(node) {
+  const list = Array.isArray(node.cast) ? node.cast : [];
+  if (list.length) side.append(Object.assign(document.createElement("p"), { textContent: "Они сами пишут в этот разговор, по кругу, один раз за круг. «Отвечает игроку» — кто первым отвечает, когда вклинивается игрок." }));
+  list.forEach((member, index) => {
+    const box = document.createElement("div");
+    box.className = "exit";
+    box.appendChild(Object.assign(document.createElement("b"), { textContent: `Участник ${index + 2}` }));
+    const personSelect = selectPeople(member.person, false);
+    personSelect.addEventListener("change", () => { member.person = personSelect.value; save(); paint(); });
+    box.appendChild(field("Кто", personSelect));
+    const voice = document.createElement("select");
+    SCENE_VOICES.forEach(([id, title]) => voice.appendChild(new Option(title, id)));
+    voice.value = SCENE_VOICES.some((item) => item[0] === member.persona) ? member.persona : "hr";
+    voice.addEventListener("change", () => { member.persona = voice.value; save(); });
+    box.appendChild(field("Голос модели", voice));
+    if (node.type !== "message") {
+      const seat = document.createElement("div");
+      seat.className = "vpn";
+      [["to", "Кому"], ["cc", "Копия"]].forEach(([id, title]) => {
+        const button = Object.assign(document.createElement("button"), { type: "button", textContent: title });
+        button.className = (member.seat === "to" ? "to" : "cc") === id ? "on" : "ghost";
+        button.addEventListener("click", () => { member.seat = id; save(); paint(); });
+        seat.appendChild(button);
+      });
+      box.appendChild(field("В письме", seat));
+    }
+    paintReply(box, node, member.id);
+    paintQuiet(box, node, member);
+    paintTimePrompt(box, member, "Промпт");
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Убрать участника" });
+    remove.addEventListener("click", () => {
+      node.cast.splice(index, 1);
+      if (node.replyId === member.id) node.replyId = "lead";
+      save();
+      paint();
+    });
+    box.appendChild(remove);
+    side.appendChild(box);
+  });
+  const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Добавить участника" });
+  add.addEventListener("click", () => {
+    node.cast = node.cast || [];
+    node.cast.push({ id: uid("c"), person: "", persona: "hr", prompt: "", timeWatch: false, seat: "cc", quiet: [] });
+    if (node.type === "message" && !messagePlaces(false).some((item) => item[0] === node.room)) node.room = "c-general";
+    save();
+    paint();
+  });
+  side.appendChild(add);
 }
 
 function paintSceneGoals(node) {
@@ -2305,7 +2492,7 @@ function paintSetup() {
   head.append(Object.assign(document.createElement("h2"), { textContent: "Параметры" }), close);
   const body = document.createElement("div");
   body.className = "setup-body";
-  body.append(setupParams(), setupDirectory());
+  body.append(setupParams(), setupDirectory(), setupChannels());
   modal.append(head, body);
   back.appendChild(modal);
   back.addEventListener("click", () => {
@@ -2369,6 +2556,84 @@ function yesNo(title, value, onChange) {
     row.appendChild(button);
   });
   return field(title, row);
+}
+
+function defaultChannels() {
+  const byEmail = {};
+  state.people.forEach((human) => { byEmail[human.email] = human.id; });
+  const pick = (emails) => emails.map((email) => byEmail[email]).filter(Boolean);
+  return [
+    { id: "c-general", title: "общий", members: state.people.filter((human) => human.employee !== false).map((human) => human.id) },
+    { id: "c-sales", title: "продажи", members: pick(["m.sokolov@nord.example"]) },
+    { id: "c-projects", title: "проектный-офис", members: pick(["m.kotova@nord.example", "p.orlov@nord.example"]) },
+    { id: "c-it", title: "it", members: pick(["s.plotnikov@nord.example"]) },
+    { id: "c-hr", title: "кадры", members: pick(["o.repina@nord.example"]) }
+  ];
+}
+
+function levelChannels() {
+  return Array.isArray(state.settings.channels) ? state.settings.channels : defaultChannels();
+}
+
+function commitChannels(list) {
+  state.settings.channels = list.map((item) => ({
+    id: item.id,
+    title: String(item.title || "").trim() || "канал",
+    members: (item.members || []).filter((id) => state.people.some((human) => human.id === id))
+  }));
+  save();
+}
+
+function setupChannels() {
+  const col = document.createElement("div");
+  col.className = "setup-col";
+  col.append(Object.assign(document.createElement("h2"), { textContent: "Каналы" }));
+  col.append(Object.assign(document.createElement("p"), { textContent: "Кто состоит в каналах в начале уровня. Игрок есть в каждом. Пока список не меняли, в прогоне остаются каналы игры." }));
+  const stored = Array.isArray(state.settings.channels);
+  levelChannels().forEach((item, index) => {
+    const box = document.createElement("div");
+    box.className = "setup-channel";
+    const title = Object.assign(document.createElement("input"), { value: item.title || "" });
+    title.addEventListener("input", () => {
+      const next = levelChannels().map((channel) => Object.assign({}, channel, { members: (channel.members || []).slice() }));
+      next[index].title = title.value;
+      commitChannels(next);
+    });
+    box.appendChild(field("Название", title));
+    state.people.forEach((human) => {
+      const label = document.createElement("label");
+      label.className = "check";
+      const input = Object.assign(document.createElement("input"), { type: "checkbox" });
+      input.checked = (item.members || []).includes(human.id);
+      input.addEventListener("change", () => {
+        const next = levelChannels().map((channel) => Object.assign({}, channel, { members: (channel.members || []).slice() }));
+        const members = next[index].members;
+        next[index].members = input.checked ? members.concat(human.id) : members.filter((id) => id !== human.id);
+        commitChannels(next);
+        paintSetup();
+      });
+      label.append(input, document.createTextNode(human.name));
+      box.appendChild(label);
+    });
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить канал" });
+    remove.addEventListener("click", () => {
+      const next = levelChannels().filter((channel) => channel.id !== item.id);
+      commitChannels(next);
+      paintSetup();
+    });
+    box.appendChild(remove);
+    col.appendChild(box);
+  });
+  const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Новый канал" });
+  add.addEventListener("click", () => {
+    const next = levelChannels().map((channel) => Object.assign({}, channel, { members: (channel.members || []).slice() }));
+    next.push({ id: `c-${uid("n")}`, title: "новый", members: [] });
+    commitChannels(next);
+    paintSetup();
+  });
+  col.appendChild(add);
+  if (!stored) col.append(Object.assign(document.createElement("p"), { textContent: "Это заготовка. Она запишется в уровень, когда измените канал." }));
+  return col;
 }
 
 function setupDirectory() {
@@ -3161,7 +3426,7 @@ const openedLevel = readLevels().find((item) => item.id === levelId);
 if (openedLevel) document.getElementById("levelName").value = openedLevel.name;
 document.getElementById("tryLevel").addEventListener("click", () => {
   save();
-  window.open("/play/?fresh=1&b=41", "nord-play");
+  window.open("/play/?fresh=1&b=46", "nord-play");
 });
 function rectsOverlap(left, right) {
   return left.x < right.x + right.w && left.x + left.w > right.x && left.y < right.y + right.h && left.y + left.h > right.y;

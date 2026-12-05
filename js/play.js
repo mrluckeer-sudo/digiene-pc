@@ -103,8 +103,62 @@
   }
 
   function deliver(node) {
+    if (node.type === "chat") return deliverChat(node);
+    if (node.type === "channel") return deliverChannel(node);
     if (node.type === "message") return deliverMessage(node);
     return deliverMail(node);
+  }
+
+  function deliverChat(node) {
+    const act = node.chatAct === "add" || node.chatAct === "remove" ? node.chatAct : "create";
+    const title = fill(node.subject || "") || "чат";
+    if (act === "create") {
+      const from = person(node.from) || { name: "НОРД", email: "" };
+      const speaker = chatOf(node.from) || "director";
+      if (window.Workplace && Workplace.openChannel) {
+        Workplace.openChannel({
+          id: `room-${node.id}`,
+          title,
+          owner: speaker,
+          ownerName: from.name,
+          members: (node.invite || []).map((id) => chatOf(id)).filter((id) => id && id !== speaker),
+          player: node.invitePlayer !== false
+        });
+      }
+      return;
+    }
+    const who = chatOf(node.to);
+    if (window.Workplace && Workplace.changeGroup) {
+      Workplace.changeGroup({
+        title,
+        act,
+        person: who,
+        personName: (person(node.to) || {}).name || ""
+      });
+    }
+  }
+
+  function chatFits(spec, act, fact) {
+    const wanted = spec.act === "add" || spec.act === "remove" || spec.act === "create" ? spec.act : "create";
+    if (wanted !== act) return false;
+    const name = String(spec.subject || "").trim().toLowerCase();
+    if (name) {
+      const title = String(fact.title || "").trim().toLowerCase();
+      const id = String(fact.chatId || "").toLowerCase();
+      if (name !== title && name !== id) return false;
+    }
+    if (act === "create") {
+      const need = spec.invite || [];
+      if (!need.length) return true;
+      const have = new Set(fact.members || []);
+      return need.every((id) => have.has(chatOf(id)) || have.has(id));
+    }
+    if (!spec.to) return true;
+    return fact.person === chatOf(spec.to) || fact.person === spec.to;
+  }
+
+  function onChat(act, fact) {
+    fireExact("chat", (spec) => chatFits(spec, act, fact || {}));
   }
 
   function deliverMail(node) {
@@ -112,14 +166,27 @@
     const me = player();
     const attached = attachedFiles(node.files);
     const text = `${fill(node.text)}${attached.names.length ? `\n\nВложения: ${attached.names.join(", ")}` : ""}`.trim();
+    const to = [{ name: me.name, email: me.email }];
+    const cc = [];
+    if (node.kind === "scene") {
+      sceneCast(node).forEach((member) => {
+        const who = person(member.person);
+        if (!who || !who.email || who.email === from.email || who.email === me.email) return;
+        const card = { name: who.name, email: who.email };
+        if (member.seat === "to") to.push(card);
+        else cc.push(card);
+      });
+    } else if (emailOf(node.cc)) {
+      cc.push({ name: (person(node.cc) || {}).name || "", email: emailOf(node.cc) });
+    }
     const letter = {
       id: `play-${node.id}-${clock.now}`,
       folder: "inbox",
       boxes: ["inbox"],
       read: false,
       from: { name: from.name, email: from.email },
-      to: [{ name: me.name, email: me.email }],
-      cc: emailOf(node.cc) ? [{ name: (person(node.cc) || {}).name || "", email: emailOf(node.cc) }] : [],
+      to,
+      cc,
       subject: fill(node.subject) || "(без темы)",
       stamp: stamp(),
       files: attached.ids,
@@ -136,10 +203,48 @@
 
   const MESSAGE_ROOMS = { "c-general": 1, "c-sales": 1, "c-projects": 1, "c-it": 1, "c-hr": 1 };
 
+  function isRoom(id) {
+    if (!id) return false;
+    if (MESSAGE_ROOMS[id] || String(id).startsWith("room-")) return true;
+    const list = levelSettings().channels;
+    return Array.isArray(list) && list.some((item) => item.id === id);
+  }
+
+  function deliverChannel(node) {
+    const from = person(node.from) || { name: "НОРД", email: "" };
+    const speaker = chatOf(node.from) || "director";
+    const members = (node.invite || []).map((id) => chatOf(id)).filter((id) => id && id !== speaker);
+    const attached = attachedFiles(node.files);
+    const text = `${fill(node.text)}${attached.names.length ? `\n\nВложения: ${attached.names.join(", ")}` : ""}`.trim();
+    if (window.Workplace && Workplace.openChannel) {
+      Workplace.openChannel({
+        id: `room-${node.id}`,
+        title: fill(node.subject) || "канал",
+        owner: speaker,
+        ownerName: from.name,
+        members,
+        player: node.invitePlayer !== false,
+        text,
+        files: attached.ids
+      });
+    }
+  }
+
   function deliverMessage(node) {
     const from = person(node.from) || { name: "НОРД", email: "" };
     const speaker = chatOf(node.from) || "director";
-    const chat = MESSAGE_ROOMS[node.room] ? node.room : speaker;
+    if (String(node.room || "").startsWith("room-") && window.Workplace && Workplace.openChannel) {
+      const source = nodes.find((item) => `room-${item.id}` === node.room);
+      Workplace.openChannel({
+        id: node.room,
+        title: source ? (fill(source.subject) || "канал") : "канал",
+        owner: source ? (chatOf(source.from) || speaker) : speaker,
+        ownerName: source ? ((person(source.from) || {}).name || from.name) : from.name,
+        members: source ? (source.invite || []).map((id) => chatOf(id)).filter((id) => id && id !== (chatOf(source.from) || speaker)) : [],
+        player: !source || source.invitePlayer !== false
+      });
+    }
+    const chat = isRoom(node.room) ? node.room : speaker;
     const attached = attachedFiles(node.files);
     const text = `${fill(node.text)}${attached.names.length ? `\n\nВложения: ${attached.names.join(", ")}` : ""}`.trim() || (attached.ids.length ? "" : "Сообщение");
     if (!state.chat) state.chat = {};
@@ -365,7 +470,8 @@
       rs: part.rs || "",
       artifact: part.artifact || "",
       paid: part.paid !== false,
-      files: Array.isArray(part.files) ? part.files.slice() : []
+      files: Array.isArray(part.files) ? part.files.slice() : [],
+      invite: Array.isArray(part.invite) ? part.invite.slice() : []
     }));
   }
 
@@ -639,6 +745,20 @@
     });
   }
 
+  function applyChannels() {
+    if (!window.Workplace || !Workplace.applyLevelChannels) return;
+    const list = levelSettings().channels;
+    if (!Array.isArray(list)) {
+      Workplace.applyLevelChannels(null);
+      return;
+    }
+    Workplace.applyLevelChannels(list.map((item) => ({
+      id: item.id,
+      title: item.title,
+      members: (item.members || []).map((id) => chatOf(id)).filter(Boolean)
+    })));
+  }
+
   function prepare() {
     if (!state.stage) state.stage = { portalIn: false, password: "", login: "", sessionsKilled: false };
     if (state.name) state.stage.login = loginOf();
@@ -646,11 +766,14 @@
     if (!state.vpn) state.vpn = { code: "", on: false };
     if (!state.playReady) {
       state.letters = [];
+      state.groups = [];
+      state.makingChat = null;
       state.mailUi = { folder: "inbox", letter: "", mode: "read", view: "mail", compose: null };
       applyStart();
       state.playReady = true;
       persist();
     }
+    applyChannels();
   }
 
   function applyStart() {
@@ -959,10 +1082,52 @@
     "c-hr": "#кадры"
   };
 
+  function sceneCast(node) {
+    return Array.isArray(node.cast) ? node.cast.filter((item) => item && item.person) : [];
+  }
+
+  function sceneSpeakers(node) {
+    const lead = {
+      id: "lead",
+      person: node.from || "",
+      persona: node.persona || "hr",
+      prompt: node.prompt || "",
+      timeWatch: node.timeWatch === true,
+      quiet: Array.isArray(node.quiet) ? node.quiet : []
+    };
+    return [lead].concat(sceneCast(node).map((item) => ({
+      id: item.id,
+      person: item.person,
+      persona: item.persona || "hr",
+      prompt: item.prompt || "",
+      timeWatch: item.timeWatch === true,
+      quiet: Array.isArray(item.quiet) ? item.quiet : [],
+      seat: item.seat === "to" ? "to" : "cc"
+    })));
+  }
+
+  function replySpeaker(node) {
+    const all = sceneSpeakers(node);
+    return all.find((item) => item.id === node.replyId) || all[0];
+  }
+
+  function speakerAwake(node, speaker) {
+    if (!speaker) return false;
+    if (fired[node.id] == null) return true;
+    return !(speaker.quiet || []).includes(taken[node.id] || "");
+  }
+
+  function voiceOf(speaker) {
+    return speaker && SCENE_PERSONAS.includes(speaker.persona) ? speaker.persona : "hr";
+  }
+
   function sceneLists(node) {
-    if (!node.from) return { mail: [], dm: [], channels: [] };
-    if (node.type === "message") return { mail: [], dm: [node.from], channels: [] };
-    return { mail: [node.from], dm: [], channels: [] };
+    const people = sceneSpeakers(node).map((item) => item.person).filter(Boolean);
+    if (node.type === "message") {
+      if (isRoom(node.room)) return { mail: [], dm: [], channels: [node.room] };
+      return { mail: [], dm: people, channels: [] };
+    }
+    return { mail: people, dm: [], channels: [] };
   }
 
   function livePieces(owner) {
@@ -1081,7 +1246,10 @@
   function placeLabel(sink) {
     if (!sink) return "";
     if (sink.channel === "mail") return "почта";
-    if (sink.channel === "channel") return SCENE_CHANNELS[sink.address] || "канал";
+    if (sink.channel === "channel") {
+      const titled = window.Workplace && Workplace.channelTitle && Workplace.channelTitle(sink.address);
+      return titled || SCENE_CHANNELS[sink.address] || "канал";
+    }
     return "личное сообщение";
   }
 
@@ -1099,8 +1267,32 @@
     }
     const sent = deliver(node);
     if (sent && sent.id) bag.letterId = sent.id;
-    bag.lines.push({ from: "them", text: fill(node.text || "") });
+    bag.lines.push({ from: "them", who: voiceOf({ persona: node.persona }), text: fill(node.text || "") });
+    if (String(node.text || "").trim()) scheduleTalk(node, bag, ["lead"]);
     persist();
+  }
+
+  function hold(bag) {
+    bag.jobs = (bag.jobs || 0) + 1;
+    bag.busy = true;
+    return () => {
+      bag.jobs = Math.max(0, (bag.jobs || 1) - 1);
+      bag.busy = bag.jobs > 0;
+    };
+  }
+
+  function scheduleTalk(node, bag, said) {
+    bag.said = said || [];
+    const pending = sceneSpeakers(node).filter((speaker) => speaker.person && speakerAwake(node, speaker) && !bag.said.includes(speaker.id));
+    bag.talkAt = pending.length ? clock.now + 5 : 0;
+  }
+
+  function nextTalker(node, bag) {
+    const said = bag.said || [];
+    const pending = sceneSpeakers(node).filter((speaker) => speaker.person && speakerAwake(node, speaker) && !said.includes(speaker.id));
+    if (sceneSpeakers(node).filter((speaker) => speaker.person).length < 2 || !pending.length) return null;
+    const last = bag.lines[bag.lines.length - 1];
+    return pending.find((speaker) => voiceOf(speaker) !== (last && last.who)) || pending[0];
   }
 
   function fitPrompt(prompt, room) {
@@ -1111,9 +1303,9 @@
     return cut.trim();
   }
 
-  function sceneNote(node) {
+  function sceneNote(node, promptText) {
     const bag = sceneState(node);
-    const prompt = String(node.prompt || "").trim();
+    const prompt = String(promptText != null ? promptText : node.prompt || "").trim();
     if (fired[node.id] != null) {
       const outcomes = explicitOutcomes(node);
       const chosen = outcomes ? (outcomes.find((item) => item.id === taken[node.id]) || null) : null;
@@ -1190,16 +1382,17 @@
     return { text: kept.join("\n").trim(), files };
   }
 
-  function pushSceneReply(node, answer, sink, fileIds) {
-    const from = person(node.from) || { name: "НОРД", email: "nord@nord.example" };
-    const persona = SCENE_PERSONAS.includes(node.persona) ? node.persona : "hr";
+  function pushSceneReply(node, answer, sink, fileIds, speaker) {
+    const voice = speaker || replySpeaker(node);
+    const from = person(voice.person) || { name: "НОРД", email: "nord@nord.example" };
+    const persona = voiceOf(voice);
     const attached = attachedFiles(fileIds);
     const channel = sink && sink.channel;
     if (channel === "message" || channel === "channel") {
       const room = sink.address;
       if (!state.chat) state.chat = {};
       const pack = state.chat[room] || (state.chat[room] = []);
-      pack.push({ id: `scene-${node.id}-${Date.now()}`, who: persona, name: from.name, text: answer, at: stamp(), files: attached.ids });
+      pack.push({ id: `scene-${node.id}-${Date.now()}`, who: chatOf(voice.person) || persona, name: from.name, text: answer, at: stamp(), files: attached.ids });
       Desk.toast({ app: "messenger", chat: room, title: from.name, text: answer.slice(0, 72) });
       if (document.querySelector('.win[data-app="messenger"]')) Desk.paint("messenger");
     } else {
@@ -1250,25 +1443,37 @@
     if (sink && sink.letterId) bag.letterId = sink.letterId;
     bag.playerAt = clock.now;
     bag.sentMarks = [];
+    bag.heard = {};
+    bag.turn = (bag.turn || 0) + 1;
+    bag.talkAt = 0;
     if (line) bag.lines.push({ from: "you", text: line });
     replyInScene(node, bag, sink);
   }
 
   function replyInScene(node, bag, sink) {
     const winner = winningOutcome(node);
-    const persona = SCENE_PERSONAS.includes(node.persona) ? node.persona : "hr";
-    bag.busy = true;
+    const speaker = replySpeaker(node);
+    const persona = voiceOf(speaker);
+    if (!speakerAwake(node, speaker)) {
+      if (boundLost(node)) return;
+      if (winner) mark(node.id, winner.id || "");
+      scheduleTalk(node, bag, []);
+      persist();
+      settle();
+      return;
+    }
     const finish = (answer) => {
       if (boundLost(node)) return;
       const picked = takeOffer(node, answer);
       const line = picked.text || ledgerReply(node);
-      bag.lines.push({ from: "them", text: line });
-      pushSceneReply(node, line, sink, picked.files);
+      bag.lines.push({ from: "them", who: persona, text: line });
+      pushSceneReply(node, line, sink, picked.files, speaker);
       if (winner) mark(node.id, winner.id || "");
+      scheduleTalk(node, bag, [speaker.id]);
       persist();
       settle();
     };
-    const release = () => { bag.busy = false; };
+    const release = hold(bag);
     if (!window.NordAI || !NordAI.enabled()) {
       finish(ledgerReply(node));
       release();
@@ -1278,9 +1483,9 @@
       personaId: persona,
       player: state.name,
       channel: sink && sink.channel && sink.channel !== "mail" ? "chat" : "mail",
-      note: sceneNote(node),
+      note: sceneNote(node, speaker.prompt),
       messages: bag.lines.slice(-8).map((item) => ({
-        from: item.from === "you" ? "you" : persona,
+        from: item.from === "you" ? "you" : (item.who || persona),
         role: item.from === "you" ? "user" : "assistant",
         text: item.text
       }))
@@ -1299,53 +1504,121 @@
   }
 
   function sceneSink(node, bag) {
-    if (node.type === "message") return { channel: "message", address: chatOf(node.from) };
+    if (node.type === "message") {
+      if (isRoom(node.room)) return { channel: "channel", address: node.room };
+      return { channel: "message", address: chatOf(node.from) };
+    }
     return { channel: "mail", letterId: bag.letterId };
   }
 
-  function askTime(node, bag, mark) {
-    if (bag.busy || ended || !bag.lines.length) return;
-    bag.busy = true;
-    bag.sentMarks = (bag.sentMarks || []).concat(mark);
-    const persona = SCENE_PERSONAS.includes(node.persona) ? node.persona : "hr";
+  function askTime(node, bag, mark, speaker) {
+    if (bag.busy || ended || !bag.lines.length || !speakerAwake(node, speaker)) return;
+    const release = hold(bag);
+    const heard = bag.heard || (bag.heard = {});
+    heard[speaker.id] = (heard[speaker.id] || []).concat(mark);
+    const persona = voiceOf(speaker);
     const sink = sceneSink(node, bag);
     const silent = bag.playerAt == null ? Math.max(0, clock.now - (bag.startedAt || clock.now)) : Math.max(0, clock.now - bag.playerAt);
-    const prompt = String(node.prompt || "").trim();
+    const prompt = String(speaker.prompt || "").trim();
     NordAI.reply({
       personaId: persona,
       player: state.name,
       channel: sink.channel === "mail" ? "mail" : "chat",
-      note: [fitPrompt(prompt, 1400), `Игрок молчит уже ${silent} с. Только что вышел срок ${mark} с из ситуации. Напиши одну реплику по этому новому поводу. Не повторяй прошлые письма и не пиши, если этот срок ни о чём не просит.`].join(" "),
+      note: [fitPrompt(prompt, 1400), fired[node.id] != null ? "Исход уже выбран. Ничего не проси." : "", `Игрок молчит уже ${silent} с. Только что вышел срок ${mark} с из ситуации. Напиши одну реплику по этому новому поводу. Не повторяй прошлые письма и не пиши, если этот срок ни о чём не просит.`].filter(Boolean).join(" "),
       messages: bag.lines.slice(-8).map((item) => ({
-        from: item.from === "you" ? "you" : persona,
+        from: item.from === "you" ? "you" : (item.who || persona),
         role: item.from === "you" ? "user" : "assistant",
         text: item.text
       }))
     }).then((res) => {
       const text = res && !res.ignore ? String(res.text || "").trim() : "";
-      if (!text || /^silence$/i.test(text) || ended || fired[node.id] != null || boundLost(node)) return;
+      if (!text || /^silence$/i.test(text) || ended || boundLost(node) || !speakerAwake(node, speaker)) return;
       const picked = takeOffer(node, text);
       if (!picked.text) return;
-      bag.lines.push({ from: "them", text: picked.text });
+      bag.lines.push({ from: "them", who: persona, text: picked.text });
       bag.nudgeAt = clock.now;
-      pushSceneReply(node, picked.text, sink, picked.files);
+      pushSceneReply(node, picked.text, sink, picked.files, speaker);
+      scheduleTalk(node, bag, [speaker.id]);
       persist();
-    }).finally(() => { bag.busy = false; });
+    }).finally(release);
+  }
+
+  function talkNote(node, speaker) {
+    const names = sceneSpeakers(node).map((item) => (person(item.person) || {}).name).filter(Boolean);
+    const aside = [
+      names.length ? `Общая переписка: ${names.join(", ")}.` : "Общая переписка.",
+      "Ответь на последнюю реплику от своего лица. Одно сообщение. Не повторяй уже сказанное.",
+      "Игрок может вклиниться в любой момент."
+    ].join(" ");
+    const prompt = String(speaker.prompt || "").trim();
+    const room = Math.max(0, 2000 - aside.length - 1);
+    return [fitPrompt(prompt, room), aside].filter(Boolean).join(" ").slice(0, 2000);
+  }
+
+  function askTalk(node, bag, speaker) {
+    if (bag.busy || ended || boundLost(node) || !speakerAwake(node, speaker)) return;
+    const release = hold(bag);
+    const turn = bag.turn || 0;
+    const persona = voiceOf(speaker);
+    const sink = sceneSink(node, bag);
+    NordAI.reply({
+      personaId: persona,
+      player: state.name,
+      channel: sink.channel === "mail" ? "mail" : "chat",
+      note: talkNote(node, speaker),
+      messages: bag.lines.slice(-8).map((item) => ({
+        from: item.from === "you" ? "you" : (item.who || persona),
+        role: item.from === "you" ? "user" : "assistant",
+        text: item.text
+      }))
+    }).then((res) => {
+      const text = res && !res.ignore ? String(res.text || "").trim() : "";
+      if ((bag.turn || 0) !== turn || !text || /^silence$/i.test(text) || ended || boundLost(node) || !speakerAwake(node, speaker)) {
+        if ((bag.turn || 0) === turn) scheduleTalk(node, bag, (bag.said || []).concat(speaker.id));
+        return;
+      }
+      const picked = takeOffer(node, text);
+      if (!picked.text) {
+        scheduleTalk(node, bag, (bag.said || []).concat(speaker.id));
+        return;
+      }
+      bag.lines.push({ from: "them", who: persona, text: picked.text });
+      pushSceneReply(node, picked.text, sink, picked.files, speaker);
+      scheduleTalk(node, bag, (bag.said || []).concat(speaker.id));
+      persist();
+    }).finally(release);
+  }
+
+  function tickTalkScenes() {
+    if (ended || !window.NordAI || !NordAI.enabled()) return;
+    nodes.forEach((node) => {
+      if (node.kind !== "scene" || boundLost(node)) return;
+      const bag = state.stage && state.stage.scenes && state.stage.scenes[node.id];
+      if (!bag || !bag.opened || bag.busy || !bag.talkAt || clock.now < bag.talkAt) return;
+      const speaker = nextTalker(node, bag);
+      bag.talkAt = 0;
+      if (!speaker) return;
+      askTalk(node, bag, speaker);
+    });
   }
 
   function tickTimeScenes() {
     if (ended || !window.NordAI || !NordAI.enabled()) return;
     nodes.forEach((node) => {
-      if (node.kind !== "scene" || node.timeWatch !== true || fired[node.id] != null || boundLost(node)) return;
+      if (node.kind !== "scene" || boundLost(node)) return;
       const bag = state.stage && state.stage.scenes && state.stage.scenes[node.id];
       if (!bag || !bag.opened || bag.busy || !bag.lines.length) return;
-      const marks = promptMarks(node);
-      if (!marks.length) return;
       const silent = bag.playerAt == null ? clock.now - (bag.startedAt || 0) : clock.now - bag.playerAt;
-      const sent = bag.sentMarks || [];
-      const due = marks.find((mark) => silent >= mark && !sent.includes(mark));
-      if (due == null) return;
-      askTime(node, bag, due);
+      const heard = bag.heard || {};
+      sceneSpeakers(node).some((speaker) => {
+        if (!speaker.timeWatch || !speakerAwake(node, speaker)) return false;
+        const marks = promptMarks({ prompt: speaker.prompt });
+        const sent = heard[speaker.id] || [];
+        const due = marks.find((mark) => silent >= mark && !sent.includes(mark));
+        if (due == null) return false;
+        askTime(node, bag, due, speaker);
+        return true;
+      });
     });
   }
 
@@ -1377,6 +1650,7 @@
     clock.timer = window.setInterval(() => {
       clock.now += 1;
       settle();
+      tickTalkScenes();
       tickTimeScenes();
     }, 1000);
   }
@@ -1398,6 +1672,7 @@
     paintBrowser() { return false; },
     handleChat,
     handleChannel,
+    onChat,
     onSent,
     note() { return ""; },
     sync,
