@@ -38,8 +38,8 @@
   }
 
   function normalize(raw) {
-    const list = Array.isArray(raw.list) ? raw.list.filter((item) => item && item.id) : [];
-    if (!list.length) list.push(emptyItem());
+    const source = raw && typeof raw === "object" ? raw : {};
+    const list = Array.isArray(source.list) ? source.list.filter((item) => item && item.id) : [];
     list.forEach((item) => {
       item.name = String(item.name || "").trim() || "Окружение";
       item.description = String(item.description || "");
@@ -47,14 +47,14 @@
       item.scales = Array.isArray(item.scales) ? item.scales : [];
       item.scenarioOrder = Array.isArray(item.scenarioOrder) ? item.scenarioOrder.map(String) : [];
     });
-    const current = list.some((item) => item.id === raw.current) ? raw.current : list[0].id;
+    const current = list.some((item) => item.id === source.current) ? source.current : (list[0] ? list[0].id : "");
     return { current, list };
   }
 
   function readRoot() {
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(KEY) || ""); } catch (err) { raw = null; }
-    if (!raw || typeof raw !== "object") return normalize({ current: HOME, list: [emptyItem()] });
+    if (!raw || typeof raw !== "object") return { current: "", list: [] };
     if (!Array.isArray(raw.list)) {
       return normalize({
         current: HOME,
@@ -70,6 +70,7 @@
 
   function currentItem(root) {
     const data = root || readRoot();
+    if (!data.list.length) return null;
     return data.list.find((item) => item.id === data.current) || data.list[0];
   }
 
@@ -146,8 +147,7 @@
   function remove(id) {
     const root = readRoot();
     root.list = root.list.filter((item) => item.id !== id);
-    if (!root.list.length) root.list.push(emptyItem(`env${Date.now().toString(36)}`, "Проект"));
-    if (!root.list.some((item) => item.id === root.current)) root.current = root.list[0].id;
+    if (!root.list.some((item) => item.id === root.current)) root.current = root.list[0] ? root.list[0].id : "";
     writeRoot(root);
     return true;
   }
@@ -354,6 +354,7 @@
   function ensure(id) {
     const root = readRoot();
     const item = root.list.find((entry) => entry.id === (id || root.current)) || root.list[0];
+    if (!item) return clone(shapeDirectory({}));
     let dirty = false;
     if (!item.directory || item.directory.v !== 1) {
       item.directory = item.id === HOME ? companyDirectory() : shapeDirectory({});
@@ -390,6 +391,7 @@
   function books(id) {
     const root = readRoot();
     const item = root.list.find((entry) => entry.id === (id || root.current)) || root.list[0];
+    if (!item) return { mail: true, messenger: true, community: false, portal: true };
     return {
       mail: appOn(item, "mail"),
       messenger: appOn(item, "messenger"),
@@ -477,13 +479,18 @@
   }
 
   function phone() {
-    return String(currentItem().phone || "").trim() || PLAYER_PHONE;
+    const item = currentItem();
+    return String(item && item.phone || "").trim() || PLAYER_PHONE;
   }
 
   function app(id) {
     const base = APPS.find((item) => item.id === id);
     if (!base) return null;
-    const custom = (currentItem().apps || {})[id] || {};
+    const current = currentItem();
+    if (!current) {
+      return { id: base.id, title: base.title, icon: base.icon, on: id !== "community", desk: true };
+    }
+    const custom = (current.apps || {})[id] || {};
     const title = String(custom.title || "").trim() || base.title;
     const on = id === "community" ? custom.on === true : custom.on !== false;
     return { id: base.id, title, icon: base.icon, on, desk: true };
@@ -495,13 +502,15 @@
 
   function onboardText(id) {
     const field = ONBOARD.find((item) => item.id === id);
-    const custom = (currentItem().onboard || {})[id];
+    const current = currentItem();
+    const custom = (current && current.onboard || {})[id];
     if (typeof custom === "string" && custom.trim()) return custom;
     return field ? field.value : "";
   }
 
   function onboardFields() {
-    const custom = currentItem().onboard || {};
+    const current = currentItem();
+    const custom = current && current.onboard || {};
     return ONBOARD.map((field) => ({
       id: field.id,
       group: field.group,
@@ -513,7 +522,8 @@
   }
 
   function scales() {
-    return (currentItem().scales || []).filter((item) => item && item.id).map((item) => ({
+    const current = currentItem();
+    return ((current && current.scales) || []).filter((item) => item && item.id).map((item) => ({
       id: item.id,
       name: String(item.name || "").trim() || "Шкала",
       start: Number.isFinite(Number(item.start)) ? Number(item.start) : 0
