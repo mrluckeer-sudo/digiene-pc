@@ -36,7 +36,8 @@ const SPEAKER = {
   ilya: 'Илья',
   oleg: 'Олег',
   'fraud-m': 'Ты',
-  'fraud-f': 'Ты'
+  'fraud-f': 'Ты',
+  community: 'Ты'
 };
 
 function isRude(text){
@@ -47,6 +48,20 @@ function isRude(text){
 function safePlayer(raw){
   const s = String(raw || '').trim().slice(0, 24);
   return /^[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё \-]{0,23}$/.test(s) ? s : 'Сотрудник';
+}
+
+function communityVoice(player, note){
+  const cleanNote = String(note || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 2000);
+  return [
+    'Ты персонаж молодёжного сообщества в мессенджере. Ты не сотрудник компании и не бот.',
+    'Кто ты и как себя ведёшь — только в ситуации ниже. Ей верь целиком, даже если она спорит с чем-то ещё.',
+    'Не упоминай чужую компанию, счета, VPN и рабочий регламент, если ситуация сама об этом не просит.',
+    'Одна или две короткие реплики, живой разговорный язык. Без списков. Не начинай с имени и двоеточия.',
+    'Реакцию ставь редко. Если реплика очень приятная, крутая или очень неприятная, первой строкой напиши REACT и один знак: 👍 или ❤️ если приятно, 🔥 если круто, 😂 если смешно, 😮 если неожиданно, 😢 если неприятно. Иначе REACT не пиши, сразу ответ.',
+    'Если собеседник грубит или матерится, напиши ровно SILENCE.',
+    'собеседник: ' + player,
+    cleanNote ? 'ситуация:\n' + cleanNote : 'Отвечай коротко и по-человечески.'
+  ].join('\n');
 }
 
 function facts(personaId, player, note, channel){
@@ -185,14 +200,15 @@ module.exports.handler = async function(event){
 
   if (body.task === 'classify') return classifyContent(body, key, folder, headers);
 
-  const persona = PERSONAS[body.personaId];
+  const personaId = String(body.personaId || '');
+  const persona = personaId === 'community' ? communityVoice(safePlayer(body.player), body.note) : PERSONAS[personaId];
   if (!persona) return reply(400, headers, { error: 'Неизвестный персонаж' });
   const incoming = Array.isArray(body.messages) ? body.messages : [];
   const lastUser = incoming.slice().reverse().find(m => m && (m.from === 'you' || m.role === 'user'));
   if (lastUser && isRude(lastUser.text)) return reply(200, headers, { ignore: true });
   const player = safePlayer(body.player);
   SPEAKER.you = player;
-  const dialog = transcript(body.personaId, incoming);
+  const dialog = transcript(personaId, incoming);
   if (!dialog) return reply(400, headers, { error: 'Нет реплики' });
 
   let upstream;
@@ -207,7 +223,7 @@ module.exports.handler = async function(event){
         modelUri: 'gpt://' + folder + '/' + MODEL + '/latest',
         completionOptions: { stream: false, temperature: 0.5, maxTokens: '360' },
         messages: [
-          { role: 'system', text: persona + '\n' + (FRAUD.has(body.personaId) ? FRAUD_CULTURE : CULTURE) + '\n' + facts(body.personaId, player, body.note, body.channel) },
+          { role: 'system', text: personaId === 'community' ? persona : persona + '\n' + (FRAUD.has(personaId) ? FRAUD_CULTURE : CULTURE) + '\n' + facts(personaId, player, body.note, body.channel) },
           { role: 'user', text: dialog }
         ]
       })

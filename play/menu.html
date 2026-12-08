@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/">
+<title>Уровни</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;650;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #1b2a4a; --line: #d9d3c7; --paper: #f4f1ea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font-family: Manrope, sans-serif; }
+  main { width: min(720px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 48px; }
+  h1 { margin: 0 0 8px; font-size: 32px; letter-spacing: -.04em; }
+  p.lead, .back { color: #4d5b73; }
+  a.back { font-weight: 700; text-decoration: none; }
+  ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; }
+  li { display: flex; justify-content: space-between; gap: 12px; align-items: center; background: white; border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+  a.btn { display: inline-flex; align-items: center; height: 40px; border-radius: 999px; background: var(--ink); color: white; text-decoration: none; font-weight: 700; padding: 0 14px; }
+  .empty { padding: 18px; background: white; border: 1px dashed var(--line); border-radius: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <p><a class="back" id="back" href="/admin/">К проекту</a></p>
+  <h1 id="title">Уровни</h1>
+  <p class="lead">Пока можно начать любой сценарий этого проекта.</p>
+  <ul id="list"></ul>
+</main>
+<script src="js/environment.js?v=7"></script>
+<script src="admin/levels/invoice-fraud.js"></script>
+<script>
+const LEVELS_KEY = "nord-levels-v1";
+const HIDDEN_KEY = "nord-levels-hidden";
+const params = new URLSearchParams(location.search);
+const env = params.get("env") || (window.NordEnvironment ? NordEnvironment.currentId() : "");
+if (env && window.NordEnvironment) NordEnvironment.select(env);
+document.getElementById("back").href = env ? `/admin/environment/?env=${encodeURIComponent(env)}` : "/admin/";
+document.getElementById("title").textContent = window.NordEnvironment ? NordEnvironment.read().name : "Уровни";
+
+function readStored() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(LEVELS_KEY) || "[]");
+    return Array.isArray(stored) ? stored : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function hiddenIds() {
+  try {
+    const list = JSON.parse(localStorage.getItem(HIDDEN_KEY) || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function levels() {
+  const id = env || NordEnvironment.HOME;
+  const stored = readStored().filter((level) => (level.env || NordEnvironment.HOME) === id);
+  if (id === NordEnvironment.HOME) {
+    const hidden = hiddenIds();
+    (window.NORD_BUILTIN_LEVELS || []).forEach((level) => {
+      if (hidden.includes(level.id) || stored.some((item) => item.id === level.id)) return;
+      stored.push(JSON.parse(JSON.stringify(level)));
+    });
+  }
+  const order = NordEnvironment.read().scenarioOrder || [];
+  return stored.sort((a, b) => {
+    const left = order.indexOf(a.id);
+    const right = order.indexOf(b.id);
+    if (left === -1 && right === -1) return (a.savedAt || 0) - (b.savedAt || 0);
+    if (left === -1) return 1;
+    if (right === -1) return -1;
+    return left - right;
+  });
+}
+
+const root = document.getElementById("list");
+const list = levels();
+if (!list.length) {
+  const empty = document.createElement("div");
+  empty.className = "empty";
+  empty.textContent = "В этом проекте пока нет сценариев.";
+  root.appendChild(empty);
+}
+list.forEach((level) => {
+  const row = document.createElement("li");
+  const title = document.createElement("b");
+  title.textContent = level.name || "Без названия";
+  const open = document.createElement("a");
+  open.className = "btn";
+  open.href = `/play/?fresh=1&level=${encodeURIComponent(level.id)}&env=${encodeURIComponent(env || NordEnvironment.HOME)}`;
+  open.textContent = "Играть";
+  row.append(title, open);
+  root.appendChild(row);
+});
+</script>
+</body>
+</html>

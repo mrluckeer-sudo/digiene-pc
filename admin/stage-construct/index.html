@@ -122,12 +122,17 @@
   .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .files span { display: inline-flex; gap: 6px; align-items: center; background: var(--paper); border-radius: 999px; padding: 4px 8px; font-size: 12px; }
   .row { display: flex; gap: 8px; }
+  .scales { margin: 0 0 12px; }
+  .scales > b { display: block; margin-bottom: 6px; }
+  .scale-row { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; }
+  .scale-row select { flex: 1; min-width: 0; width: auto; }
+  .scale-row input { width: 76px; flex: 0 0 76px; }
   .people { display: grid; gap: 6px; margin-top: 8px; }
   .people button { text-align: left; background: var(--paper); color: var(--ink); border-radius: 10px; }
   .vpn { display: flex; gap: 8px; }
   .vpn button.on { background: var(--work); }
   .modal-back { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 28px; background: rgba(27, 42, 74, .45); }
-  .modal { width: min(1240px, 100%); height: min(760px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: white; border-radius: 22px; overflow: hidden; box-shadow: 0 24px 60px rgba(27, 42, 74, .28); }
+  .modal { width: min(1480px, 100%); height: min(760px, 100%); display: grid; grid-template-rows: auto minmax(0, 1fr); background: white; border-radius: 22px; overflow: hidden; box-shadow: 0 24px 60px rgba(27, 42, 74, .28); }
   .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
   .modal-head h2 { margin: 0; font-size: 22px; }
   .modal-head button, .artifact-form button, .format button { height: 40px; border: 0; border-radius: 999px; padding: 0 14px; background: var(--ink); color: white; font-weight: 700; cursor: pointer; }
@@ -169,7 +174,7 @@
   .portal-item small { color: #4d5b73; font-size: 12px; font-weight: 650; }
   .portal-acts { display: flex; gap: 8px; margin-top: 6px; }
   .portal-col .portal-acts button { width: auto; height: 32px; padding: 0 12px; }
-  .setup-body { min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr) 340px; }
+  .setup-body { min-height: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
   .setup-col { min-height: 0; overflow: auto; padding: 18px 20px 24px; }
   .setup-col + .setup-col { border-left: 1px solid var(--line); }
   .setup-col h2 { margin: 0 0 8px; font-size: 18px; }
@@ -184,6 +189,7 @@
   .setup-find { margin: 0 0 12px; }
   .setup-list { display: grid; gap: 8px; }
   .setup-person { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; background: var(--paper); border-radius: 12px; }
+  .setup-person .acts { display: flex; gap: 6px; }
   .setup-person.on { box-shadow: inset 0 0 0 2px var(--ink); }
   .setup-person > div { min-width: 0; }
   .setup-person b, .setup-person small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -198,7 +204,7 @@
 <header>
   <div class="header-main">
     <h1>Конструктор уровня</h1>
-    <a class="back" href="/admin/">Уровни</a>
+    <a class="back" href="/admin/environment/">Окружение</a>
     <input class="level-name" id="levelName" placeholder="Название уровня" autocomplete="off">
     <button type="button" id="saveLevel">Сохранить</button>
     <button type="button" class="ghost" id="downloadLevel">Скачать</button>
@@ -239,6 +245,7 @@
   </div>
   <aside class="side" id="side"></aside>
 </div>
+<script src="/js/environment.js?v=7"></script>
 <script src="/admin/level-file.js"></script>
 <script src="/js/portal-data.js"></script>
 <script src="/admin/levels/invoice-fraud.js"></script>
@@ -267,6 +274,7 @@ const seedPeople = [
 ].map(([id, name, email, employee, dept]) => ({ id, name, email, employee, dept }));
 
 let levelId = "";
+let envId = "";
 let state = load();
 let selected = null;
 let selection = [];
@@ -336,11 +344,21 @@ function sameWork(left, right) {
   return shared > 0 && (shared === a.size || shared === b.size);
 }
 
+function bindEnv(level) {
+  const query = new URLSearchParams(location.search);
+  if (level && level.env) envId = level.env;
+  else if (query.get("env")) envId = query.get("env");
+  else if (window.NordEnvironment) envId = NordEnvironment.currentId();
+  const back = document.querySelector("a.back");
+  if (back && envId) back.href = `/admin/environment/?env=${encodeURIComponent(envId)}`;
+}
+
 function load() {
   const query = new URLSearchParams(location.search);
   if (query.get("new") === "1") {
     levelId = "";
-    const blank = withSettings({ next: 1, people: seedPeople.map((person) => Object.assign({}, person)), nodes: [], edges: [], person: null });
+    bindEnv(null);
+    const blank = withSettings({ next: 1, people: [], nodes: [], edges: [], person: null, settings: { refine: window.NordEnvironment ? NordEnvironment.emptyRefine() : undefined } });
     localStorage.setItem(KEY, JSON.stringify(blank));
     return blank;
   }
@@ -350,6 +368,7 @@ function load() {
     const found = readLevels().find((item) => item.id === requested && item.diagram);
     if (found) {
       levelId = found.id;
+      bindEnv(found);
       if (scratch && (scratch.openedLevel === requested || sameWork(scratch, found.diagram))) {
         scratch.openedLevel = levelId;
         return withSettings(scratch);
@@ -360,7 +379,11 @@ function load() {
       return diagram;
     }
   }
-  if (scratch) return withSettings(scratch);
+  if (scratch) {
+    bindEnv(readLevels().find((item) => item.id === scratch.openedLevel));
+    return withSettings(scratch);
+  }
+  bindEnv(null);
   return withSettings({ next: 1, people: seedPeople, nodes: [], edges: [], person: null });
 }
 
@@ -373,13 +396,16 @@ function saveLevel() {
   const now = Date.now();
   if (!levelId || !list.some((item) => item.id === levelId)) {
     levelId = `lvl${now.toString(36)}`;
-    list.unshift({ id: levelId, name, savedAt: now, diagram });
-    history.replaceState(null, "", `?level=${encodeURIComponent(levelId)}`);
+    if (!envId) bindEnv(null);
+    list.unshift({ id: levelId, name, savedAt: now, env: envId, diagram });
+    history.replaceState(null, "", `?level=${encodeURIComponent(levelId)}&env=${encodeURIComponent(envId)}`);
   } else {
     const item = list.find((entry) => entry.id === levelId);
     item.name = name;
     item.savedAt = now;
+    item.env = item.env || envId;
     item.diagram = diagram;
+    history.replaceState(null, "", `?level=${encodeURIComponent(levelId)}&env=${encodeURIComponent(item.env || envId)}`);
   }
   writeLevels(list);
   save();
@@ -415,6 +441,11 @@ function withSettings(saved) {
     if (item && !item.id) item.id = contractorKey(item, index);
   });
   saved.artifacts = Array.isArray(saved.artifacts) ? saved.artifacts : [];
+  if (window.NordEnvironment && envId) {
+    const resolved = NordEnvironment.resolve(envId, saved);
+    saved.settings.refine = resolved.refine;
+    saved.people = resolved.people;
+  }
   return saved;
 }
 
@@ -548,7 +579,9 @@ function person(id) {
 
 function personName(id) {
   const found = person(id);
-  return found ? found.name : "не выбран";
+  if (found) return found.name;
+  const community = viewCommunity().people.find((item) => item.id === id);
+  return community ? community.name : "не выбран";
 }
 
 function laneLayout() {
@@ -628,7 +661,7 @@ function hasPins(node) {
 }
 
 function needsElse(node) {
-  return (node.variants || []).some((variant) => partsOf(variant).some((part) => part.type === "mail" || part.type === "message"));
+  return (node.variants || []).some((variant) => partsOf(variant).some((part) => part.type === "mail" || part.type === "message" || (part.type === "community" && (part.act === "post" || part.act === "comment"))));
 }
 
 function pinList(node) {
@@ -727,14 +760,70 @@ function actTitle(list, id) {
   return found ? found[1] : list[0][1];
 }
 
-const ACTION_KINDS = [["vpn", "VPN"], ["pc", "ПК"], ["portal", "Портал"], ["mail", "Почта"], ["message", "Сообщение"], ["chat", "Чаты"]];
+const ACTION_KINDS = [["vpn", "VPN"], ["pc", "ПК"], ["portal", "Портал"], ["mail", "Почта"], ["message", "Сообщение"], ["chat", "Чаты"], ["community", "Сообщество"]];
+const EVENT_KINDS = [["mail", "Почта"], ["message", "Сообщение"], ["channel", "Канал"], ["chat", "Действие с чатами"], ["community", "Сообщество"]];
+const SCENE_KINDS = [["mail", "Почта"], ["message", "Сообщение"], ["community", "Сообщество"]];
+
+function envRecord() {
+  if (!window.NordEnvironment) return null;
+  try {
+    const raw = JSON.parse(localStorage.getItem("nord-environment-v1") || "");
+    const list = raw && Array.isArray(raw.list) ? raw.list : [];
+    return list.find((item) => item.id === envId) || list.find((item) => item.id === raw.current) || null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function envOn(id) {
+  if (!window.NordEnvironment) return id !== "community";
+  const known = (NordEnvironment.APPS || []).some((item) => item.id === id);
+  if (!known) return true;
+  const custom = ((envRecord() || {}).apps || {})[id] || {};
+  return id === "community" ? custom.on === true : custom.on !== false;
+}
+
+function envScales() {
+  const item = envRecord();
+  const list = item && Array.isArray(item.scales) ? item.scales : [];
+  return list.filter((scale) => scale && scale.id).map((scale) => ({
+    id: scale.id,
+    name: String(scale.name || "").trim() || "Шкала",
+    start: Number(scale.start) || 0
+  }));
+}
+
+function kindOn(type) {
+  if (type === "vpn") return envOn("vpn");
+  if (type === "portal") return envOn("portal");
+  if (type === "mail") return envOn("mail");
+  if (type === "message" || type === "channel" || type === "chat") return envOn("messenger");
+  if (type === "community") return envOn("community");
+  return true;
+}
+
+function visibleKinds(list, current) {
+  const allowed = list.filter(([id]) => id === current || kindOn(id));
+  return allowed.length ? allowed : list.filter(([id]) => id === current);
+}
 const CHAT_ACTS = [["create", "Создание чата"], ["add", "Добавление участника"], ["remove", "Удаление участника"]];
+const COMMUNITY_ACTS = [
+  ["create", "Создать сообщество"],
+  ["post", "Опубликовать пост"],
+  ["comment", "Комментарий"],
+  ["remove", "Убрать участника"],
+  ["ban", "В чёрный список"],
+  ["restore", "Вернуть из чёрного списка"],
+  ["admin", "Сделать админом"],
+  ["unadmin", "Снять админа"],
+  ["privacy", "Изменить доступ"]
+];
 
 function blankPart(type) {
   return {
     type,
     vpnOn: true,
-    act: type === "portal" ? "login" : "boot",
+    act: type === "portal" ? "login" : type === "community" || type === "chat" ? "create" : "boot",
     to: "",
     cc: "",
     subject: "",
@@ -749,7 +838,8 @@ function blankPart(type) {
     rs: "",
     artifact: "",
     paid: true,
-    files: []
+    files: [],
+    kind: ""
   };
 }
 
@@ -798,6 +888,7 @@ function kindTitle(part) {
   }
   if (part.type === "message") return "Сообщение";
   if (part.type === "chat") return actTitle(CHAT_ACTS, part.act || "create");
+  if (part.type === "community") return actTitle(COMMUNITY_ACTS, part.act || "create");
   return part.subject || "Письмо";
 }
 function headlineOf(node) {
@@ -810,6 +901,7 @@ function headlineOf(node) {
   if (types[0] === "portal") return "Портал";
   if (types[0] === "message") return "Сообщение";
   if (types[0] === "chat") return "Чаты";
+  if (types[0] === "community") return "Сообщество";
   return "Письмо";
 }
 
@@ -818,6 +910,82 @@ function variantTitle(variant) {
   const parts = partsOf(variant);
   if (parts.length > 1) return parts.map(kindTitle).join(" · ");
   return parts.length ? kindTitle(parts[0]) : "Вариант";
+}
+
+function signedDelta(value) {
+  const number = Number(value) || 0;
+  return number > 0 ? `+${number}` : String(number);
+}
+
+function scaleRuleLines() {
+  const names = new Map(envScales().map((scale) => [scale.id, scale.name]));
+  const lines = [];
+  const push = (where, effects) => {
+    (Array.isArray(effects) ? effects : []).forEach((effect) => {
+      const delta = Number(effect && effect.delta) || 0;
+      if (!effect || !effect.scale || !delta) return;
+      lines.push(`${where} → ${names.get(effect.scale) || "шкала"} ${signedDelta(delta)}`);
+    });
+  };
+  state.nodes.forEach((node) => {
+    if (node.kind === "scene") {
+      const outcomes = sceneOutcomes(node);
+      if (outcomes.length) {
+        outcomes.forEach((outcome) => push(`${titleOf(node)} · ${String(outcome.name || "").trim() || "исход"}`, outcome.scales));
+        return;
+      }
+      push(titleOf(node), node.scales);
+      return;
+    }
+    if (node.kind !== "action") return;
+    if ((node.variants || []).length) {
+      node.variants.forEach((variant) => push(`${titleOf(node)} · ${String(variant.name || "").trim() || "вариант"}`, variant.scales));
+      push(`${titleOf(node)} · Иначе`, node.elseScales);
+      return;
+    }
+    push(titleOf(node), node.scales);
+  });
+  return lines;
+}
+
+function paintScaleEffects(parent, owner, key) {
+  const fieldKey = key || "scales";
+  const scales = envScales();
+  if (!scales.length) return;
+  const box = document.createElement("div");
+  box.className = "scales";
+  box.appendChild(Object.assign(document.createElement("b"), { textContent: "Шкала" }));
+  box.append(Object.assign(document.createElement("p"), { textContent: "Число прибавляется, когда срабатывает этот выход. Отрицательное уменьшает. Ноль ничего не меняет." }));
+  const effects = Array.isArray(owner[fieldKey]) ? owner[fieldKey] : [];
+  effects.forEach((effect, index) => {
+    const row = document.createElement("div");
+    row.className = "scale-row";
+    const select = document.createElement("select");
+    scales.forEach((scale) => select.appendChild(new Option(`${scale.name} · старт ${scale.start}`, scale.id)));
+    if (!scales.some((scale) => scale.id === effect.scale)) select.appendChild(new Option("Шкала из другого окружения", effect.scale || ""));
+    select.value = effect.scale || scales[0].id;
+    select.addEventListener("change", () => { effect.scale = select.value; save(); });
+    const delta = Object.assign(document.createElement("input"), { type: "number", value: String(effect.delta ?? 1) });
+    delta.addEventListener("input", () => { effect.delta = Number(delta.value) || 0; save(); });
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Убрать" });
+    remove.addEventListener("click", () => {
+      owner[fieldKey].splice(index, 1);
+      if (!owner[fieldKey].length) delete owner[fieldKey];
+      save();
+      paint();
+    });
+    row.append(select, delta, remove);
+    box.appendChild(row);
+  });
+  const add = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Изменить шкалу" });
+  add.addEventListener("click", () => {
+    if (!Array.isArray(owner[fieldKey])) owner[fieldKey] = [];
+    owner[fieldKey].push({ scale: scales[0].id, delta: 1 });
+    save();
+    paint();
+  });
+  box.appendChild(add);
+  parent.appendChild(box);
 }
 
 function titleOf(node) {
@@ -829,6 +997,7 @@ function titleOf(node) {
     return kindTitle(parts[0]);
   }
   if (node.kind === "event" && node.type === "chat") return actTitle(CHAT_ACTS, node.chatAct || "create");
+  if (node.kind === "event" && node.type === "community") return node.communityAct === "dm" ? "Написать в ЛС" : actTitle(COMMUNITY_ACTS, node.communityAct || "create");
   if (node.kind === "event" && node.type === "mail") return node.subject ? node.subject : "Письмо";
   if (node.kind === "scene") return node.subject ? node.subject : "Сцена";
   return "Сообщение";
@@ -853,6 +1022,10 @@ function partDetail(part) {
   if (part.type === "vpn") return "Флаг сети";
   if (part.type === "pc") return actTitle(PC_ACTS, part.act);
   if (part.type === "portal") return portalSubject(part);
+  if (part.type === "community") {
+    const who = (viewCommunity().people.find((item) => item.id === part.to) || {}).name || "";
+    return [actTitle(COMMUNITY_ACTS, part.act || "create"), part.subject, who].filter(Boolean).join(" · ");
+  }
   if (part.type === "mail") return [personName(part.to), part.subject].filter((item) => item && item !== "не выбран").join(" · ");
   const bits = [personName(part.to)];
   if (part.summary) bits.push(part.summary);
@@ -878,10 +1051,12 @@ function detailOf(node) {
   }
   if (node.kind === "event" && node.type === "mail") return eventDetail(node, [personName(node.from), node.subject]);
   if (node.kind === "event" && node.type === "chat") return eventDetail(node, [personName(node.from), node.subject]);
+  if (node.kind === "event" && node.type === "community" && node.communityAct === "dm") return eventDetail(node, [personName(node.from), node.text ? node.text.slice(0, 42) : "личное"]);
+  if (node.kind === "event" && node.type === "community") return eventDetail(node, [personName(node.from), node.subject, node.to === "you" ? "игрок" : node.to ? personName(node.to) : ""]);
   if (node.kind === "event" && node.type === "channel") return eventDetail(node, [personName(node.from), node.subject || "канал"]);
   if (node.kind === "event" && node.type === "message") return eventDetail(node, [personName(node.from), messagePlaceName(node.room)]);
   if (node.kind === "scene") {
-    const bits = [personName(node.from)];
+    const bits = [node.type === "community" ? "сообщество" : node.type === "message" ? "сообщения" : "почта", personName(node.from)];
     const owners = (node.outcomes || []).length ? node.outcomes : [node];
     const actions = owners.reduce((sum, owner) => sum + (owner.actionGroups || []).reduce((count, group) => count + ((group.actions || []).length), 0), 0);
     const files = owners.reduce((sum, owner) => sum + ((owner.expectFiles || []).length), 0);
@@ -981,7 +1156,7 @@ function paint() {
       if (!detail) small.hidden = true;
       card.append(Object.assign(document.createElement("strong"), { textContent: titleOf(node) }), small);
       if (node.kind === "event") {
-        card.appendChild(Object.assign(document.createElement("b"), { className: "tag", textContent: node.type === "chat" ? "Чаты" : node.type === "channel" ? "Канал" : node.type === "message" ? "Сообщение" : "Почта" }));
+        card.appendChild(Object.assign(document.createElement("b"), { className: "tag", textContent: node.type === "community" ? "Сообщество" : node.type === "chat" ? "Чаты" : node.type === "channel" ? "Канал" : node.type === "message" ? "Сообщение" : "Почта" }));
       }
       if (node.kind === "scene") {
         card.appendChild(Object.assign(document.createElement("b"), { className: "tag", textContent: "Сцена" }));
@@ -1666,6 +1841,22 @@ function messagePlaces(includeDm) {
   return list;
 }
 
+function communityPlaces(includeDm) {
+  const list = includeDm ? [["", "Личные сообщения"]] : [];
+  (viewCommunity().channels || []).forEach((room) => {
+    if (room.id) list.push([room.id, String(room.title || "").trim() || "Канал"]);
+  });
+  return list;
+}
+
+function selectCommunity(value) {
+  const select = document.createElement("select");
+  select.appendChild(new Option("Выберите", ""));
+  viewCommunity().people.forEach((item) => select.appendChild(new Option(item.handle ? `${item.name} · @${item.handle}` : item.name, item.id)));
+  select.value = (viewCommunity().people || []).some((item) => item.id === value) ? value : "";
+  return select;
+}
+
 function messagePlaceName(id) {
   const found = messagePlaces(true).find((item) => item[0] === (id || ""));
   return found ? found[1] : "Личные сообщения";
@@ -1809,6 +2000,7 @@ function paintAction(node) {
   side.append(Object.assign(document.createElement("p"), { textContent: "У варианта один тип. Если жест может быть разным, добавьте отдельные варианты: у каждого будет свой выход." }));
   paintKinds(side, node);
   paintCredits(side, node, "doneTasks");
+  paintScaleEffects(side, node);
   const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Добавить вариант" });
   add.addEventListener("click", () => addVariant(node));
   side.appendChild(add);
@@ -1818,7 +2010,7 @@ function paintKinds(parent, owner) {
   const parts = storedParts(owner);
   const select = document.createElement("select");
   if (parts.length !== 1) select.appendChild(new Option("Выберите", ""));
-  ACTION_KINDS.forEach(([id, title]) => select.appendChild(new Option(title, id)));
+  visibleKinds(ACTION_KINDS, parts.length === 1 ? parts[0].type : "").forEach(([id, title]) => select.appendChild(new Option(title, id)));
   select.value = parts.length === 1 ? parts[0].type : "";
   select.addEventListener("change", () => {
     const id = select.value;
@@ -1851,6 +2043,10 @@ function partFields(part) {
   }
   if (part.type === "chat") {
     paintChatAct(box, part, false);
+    return box;
+  }
+  if (part.type === "community") {
+    paintCommunityAct(box, part);
     return box;
   }
   if (part.type === "pc" || part.type === "portal") {
@@ -1963,6 +2159,7 @@ function paintVariants(node) {
     box.appendChild(field("Название выхода", name));
     paintKinds(box, variant);
     paintCredits(box, variant, "doneTasks");
+    paintScaleEffects(box, variant);
     const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Убрать вариант" });
     remove.addEventListener("click", () => {
       const id = variant.id;
@@ -1983,6 +2180,7 @@ function paintVariants(node) {
     box.className = "exit";
     box.appendChild(Object.assign(document.createElement("b"), { textContent: "Иначе" }));
     paintCredits(box, node, "elseTasks");
+    paintScaleEffects(box, node, "elseScales");
     side.appendChild(box);
   }
   const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Добавить вариант" });
@@ -1992,10 +2190,14 @@ function paintVariants(node) {
 
 function paintEvent(node) {
   const type = document.createElement("select");
-  [["mail", "Почта"], ["message", "Сообщение"], ["channel", "Канал"], ["chat", "Действие с чатами"]].forEach(([id, title]) => type.appendChild(new Option(title, id)));
-  type.value = node.type === "message" || node.type === "channel" || node.type === "chat" ? node.type : "mail";
+  visibleKinds(EVENT_KINDS, node.type === "message" || node.type === "channel" || node.type === "chat" || node.type === "community" ? node.type : "mail").forEach(([id, title]) => type.appendChild(new Option(title, id)));
+  type.value = node.type === "message" || node.type === "channel" || node.type === "chat" || node.type === "community" ? node.type : "mail";
   type.addEventListener("change", () => { node.type = type.value; save(); paint(); });
   side.appendChild(field("Тип", type));
+  if (node.type === "community") {
+    paintCommunityEvent(node);
+    return;
+  }
   const from = selectPeople(node.from, false);
   from.addEventListener("change", () => { node.from = from.value; save(); paint(); });
   side.appendChild(field(node.type === "channel" ? "Кто создаёт" : node.type === "chat" ? "Кто делает" : "Отправитель", from));
@@ -2034,6 +2236,97 @@ function paintEvent(node) {
   paintEventTasks(node);
 }
 
+function paintCommunityEvent(node) {
+  const who = selectCommunity(node.from);
+  who.addEventListener("change", () => { node.from = who.value; save(); paint(); });
+  side.appendChild(field("Кто делает", who));
+  const eventActs = [COMMUNITY_ACTS[0], ["dm", "Написать в ЛС"]].concat(COMMUNITY_ACTS.slice(1));
+  if (!eventActs.some((item) => item[0] === node.communityAct)) node.communityAct = "create";
+  const act = document.createElement("select");
+  eventActs.forEach(([id, title]) => act.appendChild(new Option(title, id)));
+  act.value = node.communityAct;
+  act.addEventListener("change", () => { node.communityAct = act.value; save(); paint(); });
+  side.appendChild(field("Что происходит", act));
+  if (node.communityAct !== "dm") {
+    const title = Object.assign(document.createElement("input"), { value: node.subject || "", placeholder: "Название сообщества" });
+    title.addEventListener("input", () => { node.subject = title.value; save(); paintCardsOnly(); });
+    side.appendChild(field("Название сообщества", title));
+  }
+  const named = node.communityAct === "remove" || node.communityAct === "ban" || node.communityAct === "restore" || node.communityAct === "admin" || node.communityAct === "unadmin";
+  if (node.communityAct === "create" || node.communityAct === "privacy") {
+    const row = document.createElement("div");
+    row.className = "vpn";
+    const current = node.communityKind === "private" ? "private" : "public";
+    [["public", "Публичное"], ["private", "Приватное"]].forEach(([id, label]) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+      button.className = current === id ? "on" : "ghost";
+      button.addEventListener("click", () => { node.communityKind = id; save(); paint(); });
+      row.appendChild(button);
+    });
+    side.appendChild(field("Доступ", row));
+  }
+  if (named) {
+    const target = document.createElement("select");
+    target.appendChild(new Option("Выберите", ""));
+    target.appendChild(new Option("Игрок", "you"));
+    viewCommunity().people.forEach((item) => target.appendChild(new Option(item.handle ? `${item.name} · @${item.handle}` : item.name, item.id)));
+    target.value = node.to === "you" || viewCommunity().people.some((item) => item.id === node.to) ? node.to : "";
+    target.addEventListener("change", () => { node.to = target.value; save(); paint(); });
+    side.appendChild(field("Кого", target));
+  }
+  if (node.communityAct === "create") paintCommunityInvite(node);
+  if (node.communityAct === "create" || node.communityAct === "post" || node.communityAct === "comment" || node.communityAct === "dm") {
+    const text = Object.assign(document.createElement("textarea"), { value: node.text || "" });
+    text.addEventListener("input", () => { node.text = text.value; save(); paintCardsOnly(); });
+    const textLabel = node.communityAct === "create" ? "Первый пост" : node.communityAct === "post" ? "Текст поста" : node.communityAct === "dm" ? "Текст" : "Текст комментария";
+    side.appendChild(field(textLabel, text));
+    side.append(Object.assign(document.createElement("p"), { textContent: "В тексте можно писать {Имя}, {Фамилия}, {логин} и {текущий пароль}." }));
+    paintAttachments(side, node);
+  }
+  const notes = {
+    dm: "Персонаж пишет игроку в личные сообщения. Сообщение приходит в чат с этим человеком, как входящее письмо.",
+    create: "Персонаж сам создаёт сообщество и становится владельцем. Отмеченные люди входят в участники. Пустой первый пост — сообщество без записи.",
+    post: "Персонаж публикует пост в сообществе с этим названием. Такое сообщество уже должно быть: из параметров или из более раннего события.",
+    comment: "Персонаж комментирует самый новый пост этого сообщества.",
+    remove: "Персонаж убирает этого человека из сообщества.",
+    ban: "Персонаж отправляет этого человека в чёрный список сообщества.",
+    restore: "Персонаж возвращает этого человека из чёрного списка.",
+    admin: "Персонаж делает этого человека админом.",
+    unadmin: "Персонаж снимает с этого человека права админа.",
+    privacy: "Персонаж меняет доступ сообщества на выбранный."
+  };
+  side.append(Object.assign(document.createElement("p"), { textContent: notes[node.communityAct] || notes.create }));
+  paintEventTasks(node);
+}
+
+function paintCommunityInvite(node) {
+  if (!Array.isArray(node.invite)) node.invite = [];
+  const box = document.createElement("div");
+  box.className = "credits";
+  viewCommunity().people.forEach((human) => {
+    if (human.id === node.from) return;
+    const label = document.createElement("label");
+    label.className = "check";
+    const input = Object.assign(document.createElement("input"), { type: "checkbox" });
+    input.checked = node.invite.includes(human.id);
+    input.addEventListener("change", () => {
+      const current = Array.isArray(node.invite) ? node.invite : [];
+      node.invite = input.checked ? current.concat(human.id) : current.filter((id) => id !== human.id);
+      save();
+    });
+    label.append(input, document.createTextNode(human.handle ? `${human.name} · @${human.handle}` : human.name));
+    box.appendChild(label);
+  });
+  side.appendChild(field("Кого добавить", box));
+  const player = document.createElement("label");
+  player.className = "check";
+  const pin = Object.assign(document.createElement("input"), { type: "checkbox" });
+  pin.checked = node.invitePlayer !== false;
+  pin.addEventListener("change", () => { node.invitePlayer = pin.checked; save(); });
+  player.append(pin, document.createTextNode("Позвать игрока"));
+  side.appendChild(player);
+}
+
 function paintChatAct(parent, owner, asEvent) {
   const key = asEvent ? "chatAct" : "act";
   if (!CHAT_ACTS.some((item) => item[0] === owner[key])) owner[key] = "create";
@@ -2055,6 +2348,55 @@ function paintChatAct(parent, owner, asEvent) {
   who.addEventListener("change", () => { owner.to = who.value; save(); paint(); });
   parent.appendChild(field(owner[key] === "add" ? "Кого добавить" : "Кого убрать", who));
   parent.append(Object.assign(document.createElement("p"), { textContent: owner[key] === "add" ? "Срабатывает, когда этого человека зовут в чат с таким названием." : "Срабатывает, когда этого человека убирают из чата с таким названием." }));
+}
+
+function paintCommunityAct(parent, part) {
+  if (!COMMUNITY_ACTS.some((item) => item[0] === part.act)) part.act = "create";
+  const act = document.createElement("select");
+  COMMUNITY_ACTS.forEach(([id, title]) => act.appendChild(new Option(title, id)));
+  act.value = part.act;
+  act.addEventListener("change", () => { part.act = act.value; save(); paint(); });
+  parent.appendChild(field("Что делает игрок", act));
+  const title = Object.assign(document.createElement("input"), { value: part.subject || "", placeholder: "Название сообщества" });
+  title.addEventListener("input", () => { part.subject = title.value; save(); paintCardsOnly(); });
+  parent.appendChild(field("Название сообщества", title));
+  const named = part.act === "remove" || part.act === "ban" || part.act === "restore" || part.act === "admin" || part.act === "unadmin";
+  if (part.act === "create" || part.act === "privacy") {
+    const row = document.createElement("div");
+    row.className = "vpn";
+    const current = part.kind === "public" || part.kind === "private" ? part.kind : "";
+    [["", "Любой"], ["public", "Публичное"], ["private", "Приватное"]].forEach(([id, label]) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+      button.className = current === id ? "on" : "ghost";
+      button.addEventListener("click", () => { part.kind = id; save(); paint(); });
+      row.appendChild(button);
+    });
+    parent.appendChild(field("Доступ", row));
+  }
+  if (named) {
+    const who = selectCommunity(part.to);
+    who.addEventListener("change", () => { part.to = who.value; save(); paint(); });
+    parent.appendChild(field("Кто", who));
+    if (!viewCommunity().people.length) parent.append(Object.assign(document.createElement("p"), { textContent: "Людей пока нет. Добавьте их в параметрах, колонка «Сообщество»." }));
+  }
+  if (part.act === "post" || part.act === "comment") {
+    const about = Object.assign(document.createElement("textarea"), { value: part.summary || "" });
+    about.addEventListener("input", () => { part.summary = about.value; save(); });
+    parent.appendChild(field(part.act === "post" ? "О чём пост" : "О чём комментарий", about));
+    paintAttachments(parent, part);
+  }
+  const notes = {
+    create: "Срабатывает, когда игрок создаёт сообщество. Пустое название — любое. «Любой» доступ засчитывает и публичное, и приватное.",
+    post: "Срабатывает на пост игрока в сообществе с этим названием. Пустое название — любое сообщество. Пустое «О чём пост» засчитывает любой текст. Если смысл задан, пост должен ему соответствовать: так проверяется, что именно человек написал. У вариантов несовпавший текст уходит в «Иначе».",
+    comment: "Срабатывает на комментарий игрока. Правила те же, что у поста: название сообщества и смысл текста.",
+    remove: "Срабатывает, когда игрок убирает этого человека из сообщества. Пустое имя — любой человек. Пустое название — любое сообщество.",
+    ban: "Срабатывает, когда игрок отправляет этого человека в чёрный список сообщества.",
+    restore: "Срабатывает, когда игрок возвращает этого человека из чёрного списка.",
+    admin: "Срабатывает, когда игрок делает этого человека админом сообщества.",
+    unadmin: "Срабатывает, когда игрок снимает с этого человека права админа.",
+    privacy: "Срабатывает, когда игрок меняет доступ сообщества. «Любой» засчитывает и публичное, и приватное."
+  };
+  parent.append(Object.assign(document.createElement("p"), { textContent: notes[part.act] || notes.create }));
 }
 
 function paintChannelInvite(node, parent, skipId) {
@@ -2153,33 +2495,47 @@ function paintScene(node) {
   side.appendChild(field("Кто начинает", modes));
   side.append(Object.assign(document.createElement("p"), { textContent: byPlayer ? "Письмо само не отправляется. Сцена ждёт, пока игрок напишет в этот разговор. Ему отвечает тот, у кого нажато «Отвечает игроку», затем в ту же ленту вступают остальные." : "Первый участник отправляет письмо. Через несколько секунд остальные отвечают в той же переписке, каждый по своему промпту. Игрок может вклиниться." }));
   const type = document.createElement("select");
-  [["mail", "Почта"], ["message", "Сообщение"]].forEach(([id, title]) => type.appendChild(new Option(title, id)));
-  type.value = node.type === "message" ? "message" : "mail";
+  const currentPlace = node.type === "message" || node.type === "community" ? node.type : "mail";
+  visibleKinds(SCENE_KINDS, currentPlace).forEach(([id, title]) => type.appendChild(new Option(title, id)));
+  type.value = currentPlace;
   type.addEventListener("change", () => {
     node.type = type.value;
-    if (node.type === "message" && (node.cast || []).length && !messagePlaces(false).some((item) => item[0] === node.room)) node.room = "c-general";
+    if (node.type === "community") {
+      node.persona = "community";
+      (node.cast || []).forEach((member) => { member.persona = "community"; });
+      if (!communityPlaces(!(node.cast || []).length).some((item) => item[0] === node.room)) node.room = "";
+    } else if (node.type === "message" && (node.cast || []).length && !messagePlaces(false).some((item) => item[0] === node.room)) node.room = "c-general";
+    if (node.persona === "community" && node.type !== "community") node.persona = "hr";
     save();
     paint();
   });
   side.appendChild(field(byPlayer ? "Куда пишет игрок" : "Где разговор", type));
-  if (node.type === "message") {
+  if (node.type === "message" || node.type === "community") {
     const many = (node.cast || []).length > 0;
-    const places = messagePlaces(!many);
-    const place = document.createElement("select");
-    places.forEach(([id, title]) => place.appendChild(new Option(title, id)));
-    place.value = places.some((item) => item[0] === (node.room || "")) ? (node.room || "") : places[0][0];
-    place.addEventListener("change", () => { node.room = place.value; save(); paintCardsOnly(); });
-    side.appendChild(field("Куда", place));
-    if (!many) side.append(Object.assign(document.createElement("p"), { textContent: "Пока участник один, можно оставить личные сообщения. Второй человек переводит разговор в канал." }));
+    const places = node.type === "community" ? communityPlaces(!many) : messagePlaces(!many);
+    if (!places.length) {
+      side.append(Object.assign(document.createElement("p"), { textContent: "Для нескольких людей нужен канал. Его можно завести в параметрах, в колонке «Сообщество»." }));
+    } else {
+      const place = document.createElement("select");
+      places.forEach(([id, title]) => place.appendChild(new Option(title, id)));
+      place.value = places.some((item) => item[0] === (node.room || "")) ? (node.room || "") : places[0][0];
+      place.addEventListener("change", () => { node.room = place.value; save(); paintCardsOnly(); });
+      side.appendChild(field("Куда", place));
+    }
+    if (!many) side.append(Object.assign(document.createElement("p"), { textContent: node.type === "community" ? "Пока участник один, разговор может идти в личных сообщениях сообщества. Второй человек переводит его в канал." : "Пока участник один, можно оставить личные сообщения. Второй человек переводит разговор в канал." }));
   }
-  const from = selectPeople(node.from, false);
+  const from = node.type === "community" ? selectCommunity(node.from) : selectPeople(node.from, false);
   from.addEventListener("change", () => { node.from = from.value; save(); paint(); });
   side.appendChild(field(byPlayer ? "Кому" : "Кто пишет", from));
+  if (node.type === "community") {
+    side.append(Object.assign(document.createElement("p"), { textContent: "Голос берётся из промпта этого человека в параметрах, колонка «Сообщество». Ниже можно дописать, как он ведёт себя именно в этой сцене." }));
+  } else {
   const voice = document.createElement("select");
   SCENE_VOICES.forEach(([id, title]) => voice.appendChild(new Option(title, id)));
   voice.value = SCENE_VOICES.some((item) => item[0] === node.persona) ? node.persona : "hr";
   voice.addEventListener("change", () => { node.persona = voice.value; save(); });
   side.appendChild(field("Голос модели", voice));
+  }
   paintReply(side, node, "lead");
   if (byPlayer) {
     const name = Object.assign(document.createElement("input"), { value: node.subject || "", placeholder: "Как подписать сцену на схеме" });
@@ -2194,7 +2550,7 @@ function paintScene(node) {
   if (!byPlayer) {
     const text = Object.assign(document.createElement("textarea"), { value: node.text || "" });
     text.addEventListener("input", () => { node.text = text.value; save(); paintCardsOnly(); });
-    side.appendChild(field("Текст первого письма", text));
+    side.appendChild(field(byPlayer ? "Текст, который ждём" : node.type === "mail" ? "Текст первого письма" : "Текст первого сообщения", text));
     paintAttachments(side, node, "files", "Вложения первого письма");
   }
   paintAttachments(side, node, "offerFiles", "Какие файлы персонаж может прислать");
@@ -2264,15 +2620,19 @@ function paintCast(node) {
     const box = document.createElement("div");
     box.className = "exit";
     box.appendChild(Object.assign(document.createElement("b"), { textContent: `Участник ${index + 2}` }));
-    const personSelect = selectPeople(member.person, false);
+    const personSelect = node.type === "community" ? selectCommunity(member.person) : selectPeople(member.person, false);
     personSelect.addEventListener("change", () => { member.person = personSelect.value; save(); paint(); });
     box.appendChild(field("Кто", personSelect));
+    if (node.type === "community") {
+      member.persona = "community";
+    } else {
     const voice = document.createElement("select");
     SCENE_VOICES.forEach(([id, title]) => voice.appendChild(new Option(title, id)));
     voice.value = SCENE_VOICES.some((item) => item[0] === member.persona) ? member.persona : "hr";
     voice.addEventListener("change", () => { member.persona = voice.value; save(); });
     box.appendChild(field("Голос модели", voice));
-    if (node.type !== "message") {
+    }
+    if (node.type !== "message" && node.type !== "community") {
       const seat = document.createElement("div");
       seat.className = "vpn";
       [["to", "Кому"], ["cc", "Копия"]].forEach(([id, title]) => {
@@ -2299,8 +2659,9 @@ function paintCast(node) {
   const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Добавить участника" });
   add.addEventListener("click", () => {
     node.cast = node.cast || [];
-    node.cast.push({ id: uid("c"), person: "", persona: "hr", prompt: "", timeWatch: false, seat: "cc", quiet: [] });
+    node.cast.push({ id: uid("c"), person: "", persona: node.type === "community" ? "community" : "hr", prompt: "", timeWatch: false, seat: "cc", quiet: [] });
     if (node.type === "message" && !messagePlaces(false).some((item) => item[0] === node.room)) node.room = "c-general";
+    if (node.type === "community" && !communityPlaces(false).some((item) => item[0] === node.room)) node.room = (communityPlaces(false)[0] || [""])[0];
     save();
     paint();
   });
@@ -2313,6 +2674,7 @@ function paintSceneGoals(node) {
     if (!Array.isArray(node.expectFiles)) node.expectFiles = [];
     paintAttachments(side, node, "expectFiles", "Какие файлы должны собраться");
     paintSceneActions(node, side);
+    paintScaleEffects(side, node);
     side.append(Object.assign(document.createElement("p"), { textContent: "Файлы копятся из всех писем этого разговора, не из одного. Выход срабатывает, когда эти файлы уже собраны и сделано всё, что лежит в пунктирной области: действия и вложенные сцены. Вложенная сцена открывается вместе с этой. Если у неё выбран «Игрок», она ждёт его письмо. Своим выходом она засчитывается здесь. Пустая область выход не открывает." }));
   } else {
     side.append(Object.assign(document.createElement("p"), { textContent: "Исходы проверяются сверху вниз. Срабатывает первый, у которого собраны его файлы и сделано всё из его пунктирной области. Туда можно отпустить действие или другую сцену. Перетаскивание из одной области в другую переносит карточку. Пустой исход не срабатывает." }));
@@ -2353,6 +2715,7 @@ function paintOutcome(node, outcome, index) {
   box.appendChild(field("Название", name));
   paintAttachments(box, outcome, "expectFiles", "Какие файлы должны собраться");
   paintSceneActions(outcome, box);
+  paintScaleEffects(box, outcome);
   const row = document.createElement("div");
   row.className = "row";
   if (index) {
@@ -2492,7 +2855,7 @@ function paintSetup() {
   head.append(Object.assign(document.createElement("h2"), { textContent: "Параметры" }), close);
   const body = document.createElement("div");
   body.className = "setup-body";
-  body.append(setupParams(), setupDirectory(), setupChannels());
+  body.append(...[setupParams(), setupScales(), setupDirectory(), setupChannels(), setupCommunity()].filter(Boolean));
   modal.append(head, body);
   back.appendChild(modal);
   back.addEventListener("click", () => {
@@ -2503,47 +2866,103 @@ function paintSetup() {
   document.body.appendChild(back);
 }
 
+function setupScales() {
+  const scales = envScales();
+  if (!scales.length) return null;
+  const col = document.createElement("div");
+  col.className = "setup-col";
+  col.append(Object.assign(document.createElement("h2"), { textContent: "Шкалы" }));
+  col.append(Object.assign(document.createElement("p"), { textContent: "Старт задаётся в окружении. Правило живёт на выходе: исход сцены, действие, его вариант или «Иначе». Когда этот выход срабатывает, число прибавляется к шкале." }));
+  scales.forEach((scale) => {
+    col.append(Object.assign(document.createElement("p"), { textContent: `${scale.name}: старт ${scale.start}` }));
+  });
+  const rules = scaleRuleLines();
+  if (!rules.length) {
+    col.append(Object.assign(document.createElement("p"), { textContent: "Пока ни один выход шкалу не меняет. Откройте исход или действие и нажмите «Изменить шкалу»." }));
+    return col;
+  }
+  rules.forEach((line) => col.append(Object.assign(document.createElement("p"), { textContent: line })));
+  return col;
+}
+
 function setupParams() {
   const settings = state.settings;
   const col = document.createElement("div");
   col.className = "setup-col";
   col.append(Object.assign(document.createElement("h2"), { textContent: "Прогон" }));
-  col.append(Object.assign(document.createElement("p"), { textContent: "Код и пароль общие для всего уровня. Ниже — что уже сделано к началу прогона." }));
-  const vpn = Object.assign(document.createElement("input"), { value: settings.vpnCode || "" });
-  vpn.addEventListener("input", () => { settings.vpnCode = vpn.value.trim(); save(); });
-  const password = Object.assign(document.createElement("input"), { value: settings.portalPassword || "" });
-  password.addEventListener("input", () => { settings.portalPassword = password.value; save(); });
-  col.append(field("Код VPN", vpn), field("Пароль портала", password));
-  col.append(yesNo("Авторизован ли на портале в начале уровня", settings.portalStart === true, (value) => {
-    settings.portalStart = value;
-    save();
-    paintSetup();
-  }));
-  col.append(yesNo("Введён ли код VPN", settings.vpnCodeSet === true, (value) => {
-    settings.vpnCodeSet = value;
-    if (!value) settings.vpnOn = false;
-    save();
-    paintSetup();
-  }));
-  if (settings.vpnCodeSet === true) {
-    col.append(yesNo("Включен ли VPN", settings.vpnOn === true, (value) => {
-      settings.vpnOn = value;
+  const showVpn = envOn("vpn");
+  const showPortal = envOn("portal");
+  const showTalk = envOn("mail") || envOn("messenger") || envOn("community");
+  if (!showVpn && !showPortal && !showTalk) {
+    col.append(taskDeskField(settings, false));
+    return col;
+  }
+  col.append(Object.assign(document.createElement("p"), { textContent: "Ниже только то, что есть в текущем окружении." }));
+  if (showVpn) {
+    const vpn = Object.assign(document.createElement("input"), { value: settings.vpnCode || "" });
+    vpn.addEventListener("input", () => { settings.vpnCode = vpn.value.trim(); save(); });
+    col.append(field("Код VPN", vpn));
+  }
+  if (showPortal) {
+    const password = Object.assign(document.createElement("input"), { value: settings.portalPassword || "" });
+    password.addEventListener("input", () => { settings.portalPassword = password.value; save(); });
+    col.append(field("Пароль портала", password));
+    col.append(yesNo("Авторизован ли на портале в начале уровня", settings.portalStart === true, (value) => {
+      settings.portalStart = value;
       save();
       paintSetup();
     }));
   }
-  const note = document.createElement("div");
-  note.className = "setup-note";
-  note.append(document.createTextNode("Имя и фамилия заранее неизвестны. В тексте письма или сообщения можно подставить:"));
-  const tokens = document.createElement("div");
-  tokens.className = "setup-tokens";
-  ["{Имя}", "{Фамилия}", "{логин}", "{текущий пароль}"].forEach((token) => {
-    tokens.append(Object.assign(document.createElement("span"), { textContent: token }));
-  });
-  note.appendChild(tokens);
-  note.append(Object.assign(document.createElement("p"), { textContent: "Логин — первая буква имени, точка и фамилия, транслитом. {текущий пароль} берётся из поля выше, а после смены пароля — уже новый." }));
-  col.appendChild(note);
+  if (showVpn) {
+    col.append(yesNo("Введён ли код VPN", settings.vpnCodeSet === true, (value) => {
+      settings.vpnCodeSet = value;
+      if (!value) settings.vpnOn = false;
+      save();
+      paintSetup();
+    }));
+    if (settings.vpnCodeSet === true) {
+      col.append(yesNo("Включен ли VPN", settings.vpnOn === true, (value) => {
+        settings.vpnOn = value;
+        save();
+        paintSetup();
+      }));
+    }
+  }
+  if (showTalk) {
+    const note = document.createElement("div");
+    note.className = "setup-note";
+    note.append(document.createTextNode("Имя и фамилия заранее неизвестны. В тексте письма или сообщения можно подставить:"));
+    const tokens = document.createElement("div");
+    tokens.className = "setup-tokens";
+    ["{Имя}", "{Фамилия}", "{логин}", "{текущий пароль}"].forEach((token) => {
+      tokens.append(Object.assign(document.createElement("span"), { textContent: token }));
+    });
+    note.appendChild(tokens);
+    note.append(Object.assign(document.createElement("p"), { textContent: showPortal ? "Логин — первая буква имени, точка и фамилия, транслитом. {текущий пароль} берётся из поля выше, а после смены пароля — уже новый." : "Логин — первая буква имени, точка и фамилия, транслитом." }));
+    col.appendChild(note);
+  }
+  col.append(taskDeskField(settings, showPortal));
   return col;
+}
+
+function taskDeskField(settings, portalOn) {
+  const wrap = document.createElement("div");
+  const row = document.createElement("div");
+  row.className = "vpn";
+  const always = settings.tasksWhen === "always";
+  [["always", "Всегда"], ["portal", "Только на портале"]].forEach(([id, label]) => {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+    button.className = (always ? "always" : "portal") === id ? "on" : "ghost";
+    button.addEventListener("click", () => {
+      settings.tasksWhen = id;
+      save();
+      paintSetup();
+    });
+    row.appendChild(button);
+  });
+  wrap.appendChild(field("Список задач на столе", row));
+  if (!portalOn) wrap.append(Object.assign(document.createElement("p"), { textContent: "Портал в этом окружении выключен, поэтому «Только на портале» список не откроет." }));
+  return wrap;
 }
 
 function yesNo(title, value, onChange) {
@@ -2572,25 +2991,63 @@ function defaultChannels() {
 }
 
 function levelChannels() {
+  if (window.NordEnvironment && envId) return NordEnvironment.resolve(envId, state).channels;
   return Array.isArray(state.settings.channels) ? state.settings.channels : defaultChannels();
 }
 
+function diffList(base, list) {
+  const baseIds = new Set((base || []).map((item) => item && item.id).filter(Boolean));
+  const have = new Set((list || []).map((item) => item && item.id).filter(Boolean));
+  return {
+    hide: (base || []).filter((item) => item && item.id && !have.has(item.id)).map((item) => item.id),
+    add: (list || []).filter((item) => item && item.id && !baseIds.has(item.id)).map((item) => JSON.parse(JSON.stringify(item)))
+  };
+}
+
 function commitChannels(list) {
-  state.settings.channels = list.map((item) => ({
+  const clean = list.map((item) => ({
     id: item.id,
     title: String(item.title || "").trim() || "канал",
+    topic: item.topic || "",
     members: (item.members || []).filter((id) => state.people.some((human) => human.id === id))
   }));
+  if (window.NordEnvironment && envId) {
+    const base = NordEnvironment.directory(envId).channels;
+    if (!state.settings.refine || state.settings.refine.v !== 1) state.settings.refine = NordEnvironment.resolve(envId, state).refine;
+    state.settings.refine.channels = diffList(base, clean);
+    state.settings.channels = NordEnvironment.resolve(envId, state).channels;
+    save();
+    return;
+  }
+  state.settings.channels = clean;
   save();
 }
 
 function setupChannels() {
+  if (!envOn("messenger")) return null;
   const col = document.createElement("div");
   col.className = "setup-col";
   col.append(Object.assign(document.createElement("h2"), { textContent: "Каналы" }));
-  col.append(Object.assign(document.createElement("p"), { textContent: "Кто состоит в каналах в начале уровня. Игрок есть в каждом. Пока список не меняли, в прогоне остаются каналы игры." }));
-  const stored = Array.isArray(state.settings.channels);
+  col.append(Object.assign(document.createElement("p"), { textContent: "Каналы из окружения. В сценарии канал можно скрыть или добавить свой. Игрок есть в каждом." }));
   levelChannels().forEach((item, index) => {
+    const inherited = window.NordEnvironment && envId && NordEnvironment.directory(envId).channels.some((channel) => channel.id === item.id);
+    if (inherited) {
+      const row = document.createElement("div");
+      row.className = "setup-person";
+      const text = document.createElement("div");
+      text.append(Object.assign(document.createElement("b"), { textContent: `#${item.title}` }), Object.assign(document.createElement("small"), { textContent: "из окружения" }));
+      const hide = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Скрыть" });
+      hide.addEventListener("click", () => {
+        commitChannels(levelChannels().filter((channel) => channel.id !== item.id));
+        paintSetup();
+      });
+      const acts = document.createElement("div");
+      acts.className = "acts";
+      acts.appendChild(hide);
+      row.append(text, acts);
+      col.appendChild(row);
+      return;
+    }
     const box = document.createElement("div");
     box.className = "setup-channel";
     const title = Object.assign(document.createElement("input"), { value: item.title || "" });
@@ -2632,15 +3089,302 @@ function setupChannels() {
     paintSetup();
   });
   col.appendChild(add);
-  if (!stored) col.append(Object.assign(document.createElement("p"), { textContent: "Это заготовка. Она запишется в уровень, когда измените канал." }));
   return col;
 }
 
+function mentorPerson() {
+  return {
+    id: "tg-darya",
+    name: "Дарья Левина",
+    handle: "darya",
+    status: "на связи",
+    bio: "Наставник. Помогает собрать сообщество и держать его в безопасности.",
+    prompt: "Тебя зовут Дарья Левина, ты наставник игрока. Помогаешь придумать сообщество и вести его спокойно: не публиковать адрес, школу и документы, не открывать странные ссылки, не верить срочным просьбам от незнакомых. Говоришь коротко, по-доброму и по делу. Не пугаешь и не просишь личные данные."
+  };
+}
+
+function defaultCommunity() {
+  return {
+    people: [
+      { id: "tg-anya", name: "Аня Волкова", handle: "anya", status: "была недавно", bio: "Ищу историю своего края.", prompt: "Тебе около 16. Интересуешься краеведением и историями людей. Пишешь тепло и коротко, можешь спросить, откуда человек. Не давишь и не просишь адрес, школу и документы." },
+      { id: "tg-timur", name: "Тимур Сафин", handle: "timur", status: "был недавно", bio: "Волонтёр поискового отряда.", prompt: "Ты волонтёр поискового отряда. Говоришь спокойно и по делу: про поиск, память и аккуратность в переписке. Не просишь адрес, школу и документы." },
+      mentorPerson()
+    ],
+    channels: []
+  };
+}
+
+function communityStored() {
+  const saved = state.settings.community;
+  return !!(saved && Array.isArray(saved.people));
+}
+
+function viewCommunity() {
+  if (window.NordEnvironment && envId) return NordEnvironment.resolve(envId, state).community;
+  return communityStored() ? state.settings.community : defaultCommunity();
+}
+
+function ensureCommunity() {
+  if (window.NordEnvironment && envId) {
+    const view = viewCommunity();
+    state.settings.community = {
+      people: view.people.map((item) => Object.assign({}, item)),
+      channels: view.channels.map((item) => JSON.parse(JSON.stringify(item)))
+    };
+    return state.settings.community;
+  }
+  if (!communityStored()) state.settings.community = defaultCommunity();
+  if (!Array.isArray(state.settings.community.channels)) state.settings.community.channels = [];
+  return state.settings.community;
+}
+
+function commitCommunity(data) {
+  if (window.NordEnvironment && envId) {
+    const base = NordEnvironment.directory(envId).community;
+    if (!state.settings.refine || state.settings.refine.v !== 1) state.settings.refine = NordEnvironment.resolve(envId, state).refine;
+    state.settings.refine.community = {
+      people: diffList(base.people, data.people),
+      channels: diffList(base.channels, data.channels)
+    };
+    state.settings.community = NordEnvironment.resolve(envId, state).community;
+    save();
+    return;
+  }
+  state.settings.community = data;
+  save();
+}
+
+function setupCommunity() {
+  if (!envOn("community")) return null;
+  const col = document.createElement("div");
+  col.className = "setup-col";
+  const data = viewCommunity();
+  const basePeople = window.NordEnvironment && envId ? NordEnvironment.directory(envId).community.people : [];
+  const baseRooms = window.NordEnvironment && envId ? NordEnvironment.directory(envId).community.channels : [];
+  col.append(Object.assign(document.createElement("h2"), { textContent: "Сообщество" }));
+  col.append(Object.assign(document.createElement("p"), { textContent: "Люди и каналы из окружения. В сценарии их можно скрыть или добавить своих. Промпт добавленного человека задаёт, как он отвечает, когда сцена его не ведёт." }));
+  col.append(Object.assign(document.createElement("h2"), { textContent: "Люди" }));
+  data.people.forEach((human) => {
+    const inherited = basePeople.some((item) => item.id === human.id);
+    if (inherited) {
+      const row = document.createElement("div");
+      row.className = "setup-person";
+      const text = document.createElement("div");
+      text.append(Object.assign(document.createElement("b"), { textContent: human.name }), Object.assign(document.createElement("small"), { textContent: `${human.handle ? `@${human.handle} · ` : ""}${human.contact === false ? "не в контактах" : "в контактах"} · из окружения` }));
+      const hide = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Скрыть" });
+      hide.addEventListener("click", () => {
+        const next = ensureCommunity();
+        next.people = next.people.filter((item) => item.id !== human.id);
+        next.channels.forEach((room) => { room.members = (room.members || []).filter((id) => id !== human.id); });
+        commitCommunity(next);
+        paintSetup();
+      });
+      const acts = document.createElement("div");
+      acts.className = "acts";
+      acts.appendChild(hide);
+      row.append(text, acts);
+      col.appendChild(row);
+      return;
+    }
+    const box = document.createElement("div");
+    box.className = "setup-channel";
+    const name = Object.assign(document.createElement("input"), { value: human.name || "" });
+    const handle = Object.assign(document.createElement("input"), { value: human.handle || "" });
+    const status = Object.assign(document.createElement("input"), { value: human.status || "" });
+    const bio = Object.assign(document.createElement("textarea"), { value: human.bio || "" });
+    const prompt = Object.assign(document.createElement("textarea"), { value: human.prompt || "" });
+    const write = (key, value) => {
+      const next = ensureCommunity();
+      const person = next.people.find((item) => item.id === human.id);
+      if (!person) return;
+      person[key] = value;
+      commitCommunity(next);
+    };
+    name.addEventListener("input", () => write("name", name.value));
+    handle.addEventListener("input", () => write("handle", handle.value.replace(/[^0-9a-z_]/gi, "").toLowerCase()));
+    status.addEventListener("input", () => write("status", status.value));
+    bio.addEventListener("input", () => write("bio", bio.value));
+    prompt.addEventListener("input", () => write("prompt", prompt.value));
+    const contact = Object.assign(document.createElement("input"), { type: "checkbox" });
+    contact.checked = human.contact !== false;
+    contact.addEventListener("change", () => write("contact", contact.checked));
+    const contactLabel = document.createElement("label");
+    contactLabel.className = "check";
+    contactLabel.append(contact, document.createTextNode("В контактах"));
+    box.append(
+      field("Имя", name),
+      field("Имя пользователя", handle),
+      contactLabel,
+      field("Статус", status),
+      field("О себе", bio),
+      field("Промпт поведения", prompt)
+    );
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить человека" });
+    remove.addEventListener("click", () => {
+      const next = ensureCommunity();
+      next.people = next.people.filter((item) => item.id !== human.id);
+      next.channels.forEach((room) => {
+        room.members = (room.members || []).filter((id) => id !== human.id);
+        (room.posts || []).forEach((post) => { if (post.author === human.id) post.author = "you"; });
+      });
+      commitCommunity(next);
+      paintSetup();
+    });
+    box.appendChild(remove);
+    col.appendChild(box);
+  });
+  const addPerson = Object.assign(document.createElement("button"), { type: "button", textContent: "Новый человек" });
+  addPerson.addEventListener("click", () => {
+    const next = ensureCommunity();
+    const id = `tg-${uid("n")}`;
+    next.people.push({ id, name: "Новый человек", handle: `u${uid("n")}`, contact: true, status: "был(а) недавно", bio: "", prompt: "" });
+    commitCommunity(next);
+    paintSetup();
+  });
+  col.appendChild(addPerson);
+  col.append(Object.assign(document.createElement("h2"), { textContent: "Каналы" }));
+  data.channels.forEach((room) => {
+    const inherited = baseRooms.some((item) => item.id === room.id);
+    if (inherited) {
+      const row = document.createElement("div");
+      row.className = "setup-person";
+      const text = document.createElement("div");
+      text.append(Object.assign(document.createElement("b"), { textContent: room.title || "Канал" }), Object.assign(document.createElement("small"), { textContent: "из окружения" }));
+      const hide = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Скрыть" });
+      hide.addEventListener("click", () => {
+        const next = ensureCommunity();
+        next.channels = next.channels.filter((channel) => channel.id !== room.id);
+        commitCommunity(next);
+        paintSetup();
+      });
+      const acts = document.createElement("div");
+      acts.className = "acts";
+      acts.appendChild(hide);
+      row.append(text, acts);
+      col.appendChild(row);
+      return;
+    }
+    const box = document.createElement("div");
+    box.className = "setup-channel";
+    const title = Object.assign(document.createElement("input"), { value: room.title || "" });
+    const about = Object.assign(document.createElement("textarea"), { value: room.about || "" });
+    title.addEventListener("input", () => {
+      const next = ensureCommunity();
+      const item = next.channels.find((channel) => channel.id === room.id);
+      if (item) item.title = title.value;
+      commitCommunity(next);
+    });
+    about.addEventListener("input", () => {
+      const next = ensureCommunity();
+      const item = next.channels.find((channel) => channel.id === room.id);
+      if (item) item.about = about.value;
+      commitCommunity(next);
+    });
+    box.append(field("Название", title), field("Описание", about));
+    const kinds = document.createElement("div");
+    kinds.className = "vpn";
+    [["public", "Публичный"], ["private", "Приватный"]].forEach(([id, label]) => {
+      const button = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+      button.className = (room.kind === "private" ? "private" : "public") === id ? "on" : "ghost";
+      button.addEventListener("click", () => {
+        const next = ensureCommunity();
+        const item = next.channels.find((channel) => channel.id === room.id);
+        if (item) item.kind = id;
+        commitCommunity(next);
+        paintSetup();
+      });
+      kinds.appendChild(button);
+    });
+    box.appendChild(field("Тип", kinds));
+    ensureCommunityPeople(data).forEach((human) => {
+      const label = document.createElement("label");
+      label.className = "check";
+      const input = Object.assign(document.createElement("input"), { type: "checkbox" });
+      input.checked = (room.members || []).includes(human.id);
+      input.addEventListener("change", () => {
+        const next = ensureCommunity();
+        const item = next.channels.find((channel) => channel.id === room.id);
+        if (!item) return;
+        const members = item.members || [];
+        item.members = input.checked ? members.concat(human.id) : members.filter((id) => id !== human.id);
+        commitCommunity(next);
+      });
+      label.append(input, document.createTextNode(human.name || "Без имени"));
+      box.appendChild(label);
+    });
+    box.append(Object.assign(document.createElement("p"), { textContent: "Посты в начале уровня, сверху более новый." }));
+    (room.posts || []).forEach((post, index) => {
+      const text = Object.assign(document.createElement("textarea"), { value: post.text || "" });
+      text.addEventListener("input", () => {
+        const next = ensureCommunity();
+        const item = next.channels.find((channel) => channel.id === room.id);
+        if (item && item.posts[index]) item.posts[index].text = text.value;
+        commitCommunity(next);
+      });
+      const people = ensureCommunityPeople(data);
+      const author = document.createElement("select");
+      [["you", "Игрок"]].concat(people.map((human) => [human.id, human.name || "Без имени"])).forEach(([id, label]) => {
+        const option = Object.assign(document.createElement("option"), { value: id, textContent: label });
+        if ((post.author || "you") === id) option.selected = true;
+        author.appendChild(option);
+      });
+      author.addEventListener("change", () => {
+        const next = ensureCommunity();
+        const item = next.channels.find((channel) => channel.id === room.id);
+        if (item && item.posts[index]) item.posts[index].author = author.value;
+        commitCommunity(next);
+      });
+      const drop = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить пост" });
+      drop.addEventListener("click", () => {
+        const next = ensureCommunity();
+        const item = next.channels.find((channel) => channel.id === room.id);
+        if (item) item.posts = item.posts.filter((_, postIndex) => postIndex !== index);
+        commitCommunity(next);
+        paintSetup();
+      });
+      box.append(field("Автор", author), field("Текст поста", text), drop);
+    });
+    const addPost = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Пост" });
+    addPost.addEventListener("click", () => {
+      const next = ensureCommunity();
+      const item = next.channels.find((channel) => channel.id === room.id);
+      if (!item) return;
+      if (!Array.isArray(item.posts)) item.posts = [];
+      item.posts.unshift({ id: `p-${uid("n")}`, author: "you", text: "" });
+      commitCommunity(next);
+      paintSetup();
+    });
+    const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить канал" });
+    remove.addEventListener("click", () => {
+      const next = ensureCommunity();
+      next.channels = next.channels.filter((channel) => channel.id !== room.id);
+      commitCommunity(next);
+      paintSetup();
+    });
+    box.append(addPost, remove);
+    col.appendChild(box);
+  });
+  const addChannel = Object.assign(document.createElement("button"), { type: "button", textContent: "Новый канал" });
+  addChannel.addEventListener("click", () => {
+    const next = ensureCommunity();
+    next.channels.push({ id: `tgch-${uid("n")}`, title: "Новый канал", about: "", kind: "public", members: next.people.map((human) => human.id), posts: [] });
+    commitCommunity(next);
+    paintSetup();
+  });
+  col.appendChild(addChannel);
+  return col;
+}
+
+function ensureCommunityPeople(data) {
+  return Array.isArray(data.people) ? data.people : [];
+}
+
 function setupDirectory() {
+  if (!envOn("mail") && !envOn("messenger")) return null;
   const col = document.createElement("div");
   col.className = "setup-col";
   col.append(Object.assign(document.createElement("h2"), { textContent: "Справочник" }));
-  col.append(Object.assign(document.createElement("p"), { textContent: "Эти адреса выбираются в письмах и сообщениях на схеме." }));
+  col.append(Object.assign(document.createElement("p"), { textContent: "Адреса из окружения. Почта и сообщения берут один список. В сценарии адрес можно скрыть или добавить свой." }));
   if (directoryEdit !== null) col.appendChild(addressForm(directoryEdit));
   else {
     const add = Object.assign(document.createElement("button"), { type: "button", textContent: "Новый адрес" });
@@ -2667,9 +3411,42 @@ function setupDirectory() {
         Object.assign(document.createElement("b"), { textContent: human.name }),
         Object.assign(document.createElement("small"), { textContent: human.employee ? `${human.email} · ${human.dept || ""}` : `${human.email} · не сотрудник` })
       );
+      const inherited = window.NordEnvironment && envId && NordEnvironment.directory(envId).people.some((item) => item.id === human.id);
       const edit = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Изменить" });
       edit.addEventListener("click", () => { directoryEdit = human.id; paintSetup(); });
-      row.append(text, edit);
+      const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: inherited ? "Скрыть" : "Удалить" });
+      remove.addEventListener("click", () => {
+        if (remove.dataset.sure !== "1") {
+          remove.dataset.sure = "1";
+          remove.textContent = inherited ? "Скрыть в сценарии" : "Точно удалить";
+          return;
+        }
+        if (window.NordEnvironment && envId && state.settings.refine) {
+          const refine = state.settings.refine;
+          if (!refine.people.hide.includes(human.id)) refine.people.hide.push(human.id);
+          refine.people.add = (refine.people.add || []).filter((item) => item.id !== human.id);
+          (refine.channels.add || []).forEach((channel) => {
+            channel.members = (channel.members || []).filter((id) => id !== human.id);
+          });
+          state.people = NordEnvironment.resolve(envId, state).people;
+        } else {
+          state.people = state.people.filter((item) => item.id !== human.id);
+        }
+        if (Array.isArray(state.settings.channels)) {
+          state.settings.channels.forEach((channel) => {
+            channel.members = (channel.members || []).filter((id) => id !== human.id);
+          });
+        }
+        if (directoryEdit === human.id) directoryEdit = null;
+        save();
+        paint();
+        paintSetup();
+      });
+      const acts = document.createElement("div");
+      acts.className = "acts";
+      if (inherited) acts.appendChild(remove);
+      else acts.append(edit, remove);
+      row.append(text, acts);
       list.appendChild(row);
     });
   };
@@ -2706,7 +3483,13 @@ function addressForm(id) {
     if (!name.value.trim() || !email.value.trim()) return;
     if (employee.checked && !dept.value.trim()) return;
     const record = { id: item.id || uid("p"), name: name.value.trim(), email: email.value.trim(), employee: employee.checked, dept: employee.checked ? dept.value.trim() : "" };
-    if (item.id) Object.assign(person(item.id), record);
+    if (window.NordEnvironment && envId) {
+      if (!state.settings.refine || state.settings.refine.v !== 1) state.settings.refine = NordEnvironment.resolve(envId, state).refine;
+      const added = (state.settings.refine.people.add || []).find((person) => person.id === record.id);
+      if (added) Object.assign(added, record);
+      else state.settings.refine.people.add.push(record);
+      state.people = NordEnvironment.resolve(envId, state).people;
+    } else if (item.id) Object.assign(person(item.id), record);
     else state.people.push(record);
     directoryEdit = null;
     save();
@@ -2750,7 +3533,7 @@ function paintPortal() {
   head.append(Object.assign(document.createElement("h2"), { textContent: "Наполнение портала" }), close);
   const body = document.createElement("div");
   body.className = "portal-body";
-  body.append(Object.assign(document.createElement("p"), { className: "portal-note", textContent: "Здесь весь список, который увидит игрок: общий набор и добавленное в этом уровне. Правка и удаление касаются только этого уровня." }));
+  body.append(Object.assign(document.createElement("p"), { className: "portal-note", textContent: "Общий список живёт в окружении. Здесь его можно скрыть для этого сценария или добавить свою запись. Правка общей записи действует только в этом сценарии." }));
   const cols = document.createElement("div");
   cols.className = "portal-cols";
   cols.append(portalInvoiceColumn(bag), portalContractorColumn(bag));
@@ -2843,13 +3626,22 @@ function ensurePortalIds(bag) {
   if (changed) save();
 }
 
+function portalBase(kind) {
+  if (window.NordEnvironment && envId) {
+    const portal = NordEnvironment.directory(envId).portal || {};
+    if (Array.isArray(portal[kind])) return portal[kind].map((item) => Object.assign({}, item));
+  }
+  const defaults = window.NordPortalData && Array.isArray(NordPortalData[kind]) ? NordPortalData[kind] : [];
+  return defaults.map((item, index) => Object.assign({ id: `base:${index}` }, item));
+}
+
 function invoiceCatalog(bag) {
-  const defaults = window.NordPortalData && Array.isArray(NordPortalData.invoices) ? NordPortalData.invoices : [];
+  const defaults = portalBase("invoices");
   const hidden = new Set(bag.hiddenInvoices || []);
   const edits = bag.invoiceEdits || {};
   const level = (bag.invoices || []).map((item) => ({ source: "level", key: item.id, row: item }));
   const base = defaults.map((item, index) => {
-    const key = `base:${index}`;
+    const key = item.id || `base:${index}`;
     if (hidden.has(key)) return null;
     return { source: "base", key, row: Object.assign({ status: "Проведено" }, item, edits[key] || {}) };
   }).filter(Boolean);
@@ -2857,12 +3649,12 @@ function invoiceCatalog(bag) {
 }
 
 function contractorCatalog(bag) {
-  const defaults = window.NordPortalData && Array.isArray(NordPortalData.contractors) ? NordPortalData.contractors : [];
+  const defaults = portalBase("contractors");
   const hidden = new Set(bag.hiddenContractors || []);
   const edits = bag.contractorEdits || {};
   const level = (bag.contractors || []).map((item) => ({ source: "level", key: item.id, row: item }));
   const base = defaults.map((item, index) => {
-    const key = `base:${index}`;
+    const key = item.id || `base:${index}`;
     if (hidden.has(key)) return null;
     return { source: "base", key, row: Object.assign({}, item, edits[key] || {}) };
   }).filter(Boolean);
@@ -2975,7 +3767,7 @@ function contractorKey(item, index) {
 }
 
 function artifactCatalog() {
-  const defaults = window.NordPortalData && Array.isArray(NordPortalData.contractors) ? NordPortalData.contractors : [];
+  const defaults = portalBase("contractors");
   const bag = state.portal || { contractors: [], hiddenContractors: [], contractorEdits: {} };
   const hidden = new Set(bag.hiddenContractors || []);
   const edits = bag.contractorEdits || {};
@@ -2983,7 +3775,7 @@ function artifactCatalog() {
   extra.forEach((item, index) => { if (item && !item.id) item.id = contractorKey(item, index); });
   const level = extra.map((item) => Object.assign({ pick: `level:${item.id}` }, item));
   const base = defaults.map((item, index) => {
-    const pick = `base:${index}`;
+    const pick = item.id || `base:${index}`;
     if (hidden.has(pick)) return null;
     return Object.assign({ pick }, item, edits[pick] || {});
   }).filter(Boolean);
@@ -3426,7 +4218,8 @@ const openedLevel = readLevels().find((item) => item.id === levelId);
 if (openedLevel) document.getElementById("levelName").value = openedLevel.name;
 document.getElementById("tryLevel").addEventListener("click", () => {
   save();
-  window.open("/play/?fresh=1&b=46", "nord-play");
+  if (envId && window.NordEnvironment) NordEnvironment.select(envId);
+  window.open("/play/?fresh=1&b=68", "nord-play");
 });
 function rectsOverlap(left, right) {
   return left.x < right.x + right.w && left.x + left.w > right.x && left.y < right.y + right.h && left.y + left.h > right.y;

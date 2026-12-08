@@ -126,7 +126,15 @@ function persist() {
   sessionStorage.setItem(KEY, JSON.stringify(state));
 }
 
+function environmentOn() {
+  return window.NordEnvironment && (window.NORD_PLAY || window.NORD_STAGE !== "1");
+}
+
 function appById(id) {
+  if (environmentOn()) {
+    const custom = NordEnvironment.app(id);
+    if (custom) return custom;
+  }
   return APPS.find((app) => app.id === id);
 }
 
@@ -152,7 +160,8 @@ function unreadCount() {
 
 function mount() {
   const icons = document.getElementById("icons");
-  APPS.filter((app) => app.desk !== false).forEach((app) => {
+  const deskApps = environmentOn() ? NordEnvironment.deskApps() : APPS.filter((app) => app.desk !== false);
+  deskApps.forEach((app) => {
     const button = el("button", "dicon");
     button.type = "button";
     button.dataset.app = app.id;
@@ -259,8 +268,16 @@ function tick() {
 function refreshBadges() {
   const count = unreadCount();
   const badge = document.getElementById("mailBadge");
-  badge.hidden = count === 0;
-  badge.textContent = String(count);
+  if (badge) {
+    badge.hidden = count === 0;
+    badge.textContent = String(count);
+  }
+  const tgBadge = document.getElementById("tgBadge");
+  if (tgBadge && window.Workplace && Workplace.tgUnread) {
+    const tgCount = Workplace.tgUnread();
+    tgBadge.hidden = tgCount === 0;
+    tgBadge.textContent = String(tgCount);
+  }
   const bell = document.getElementById("bellBadge");
   const pending = window.NORD_STAGE === "1" ? (state.missed || []).length : currentNotes().length;
   bell.hidden = pending === 0;
@@ -306,10 +323,11 @@ function addLedger(id, text, exposure) {
 
 function openApp(id, options) {
   const app = appById(id);
-  if (!app) return;
+  if (!app || app.on === false) return;
   const forced = options && options.force;
+  const fromEnv = environmentOn() && NordEnvironment.deskApps().some((item) => item.id === id);
   if (!state.onboardingDone && !forced) return;
-  if (state.onboardingDone && state.installed && app.desk !== false && id !== "security" && !state.installed.includes(id)) {
+  if (!fromEnv && state.onboardingDone && state.installed && app.desk !== false && id !== "security" && !state.installed.includes(id)) {
     openNote(app.title, "Приложение не установлено, поэтому события из него не приходят.");
     return;
   }
@@ -461,17 +479,21 @@ function captureField(body) {
   const tag = active.tagName;
   if (tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") return null;
   if (tag === "INPUT" && /^(checkbox|radio|button|submit|file|hidden)$/.test(active.type)) return null;
-  return { key: fieldSnapshot(active), value: active.value, start: active.selectionStart, end: active.selectionEnd };
+  return { key: fieldSnapshot(active), value: active.value, start: active.selectionStart, end: active.selectionEnd, owned: active.dataset.owned === "1" };
 }
 
 function restoreField(body, saved) {
   if (!saved) return;
   const match = [...body.querySelectorAll("input, textarea, select")].find((node) => fieldSnapshot(node) === saved.key);
   if (!match) return;
-  match.value = saved.value;
+  if (!saved.owned) match.value = saved.value;
   match.focus();
-  if (typeof match.setSelectionRange === "function" && saved.start != null) {
-    try { match.setSelectionRange(saved.start, saved.end); } catch (err) { /* у части полей нет каретки */ }
+  if (typeof match.setSelectionRange === "function") {
+    const start = saved.owned ? match.value.length : saved.start;
+    const end = saved.owned ? match.value.length : saved.end;
+    if (start != null) {
+      try { match.setSelectionRange(start, end); } catch (err) { /* у части полей нет каретки */ }
+    }
   }
 }
 
@@ -873,7 +895,8 @@ function rememberMissed(options) {
     icon: options.icon || "",
     app: options.app || "",
     chat: options.chat || "",
-    letterId: options.letterId || ""
+    letterId: options.letterId || "",
+    community: options.community || null
   });
   if (state.missed.length > 12) state.missed.shift();
   persist();
@@ -885,7 +908,7 @@ function toast(options) {
   if (!layer) return;
   const node = el("button", "toast");
   node.type = "button";
-  const app = APPS.find((item) => item.id === options.app);
+  const app = appById(options.app);
   const mark = el("span", "toast-mark");
   if (options.icon) mark.appendChild(img(options.icon, ""));
   if (app && (!options.icon || app.icon !== options.icon)) {
@@ -911,6 +934,10 @@ function toast(options) {
     close();
     if (typeof options.onClick === "function") {
       options.onClick();
+      return;
+    }
+    if (options.community && window.Workplace && typeof Workplace.openCommunity === "function") {
+      Workplace.openCommunity(options.community);
       return;
     }
     if (options.chat) {

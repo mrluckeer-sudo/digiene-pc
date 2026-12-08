@@ -4,7 +4,7 @@
   const diagram = loadDiagram();
   const nodes = diagram.nodes || [];
   const edges = diagram.edges || [];
-  const people = diagram.people || [];
+  let people = diagram.people || [];
   const fired = {};
   const clock = { now: 0, timer: 0 };
   let started = false;
@@ -14,6 +14,17 @@
   let emails = {};
 
   function loadDiagram() {
+    const levelId = new URLSearchParams(location.search).get("level");
+    if (levelId) {
+      try {
+        const stored = JSON.parse(localStorage.getItem("nord-levels-v1") || "[]");
+        const found = Array.isArray(stored) ? stored.find((item) => item.id === levelId) : null;
+        if (found && found.diagram) return found.diagram;
+      } catch (err) { /* нет сохранённого уровня */ }
+      const builtin = (window.NORD_BUILTIN_LEVELS || []).find((item) => item.id === levelId);
+      if (builtin && builtin.diagram) return builtin.diagram;
+      return { nodes: [], edges: [], people: [] };
+    }
     try {
       const saved = JSON.parse(localStorage.getItem("nord-construct-v1") || "");
       if (saved && Array.isArray(saved.nodes)) return saved;
@@ -22,7 +33,8 @@
   }
 
   function person(id) {
-    return people.find((item) => item.id === id) || null;
+    const community = ((diagram.settings || {}).community || {}).people;
+    return people.find((item) => item.id === id) || (Array.isArray(community) ? community.find((item) => item.id === id) : null) || null;
   }
 
   function emailOf(id) {
@@ -105,6 +117,8 @@
   function deliver(node) {
     if (node.type === "chat") return deliverChat(node);
     if (node.type === "channel") return deliverChannel(node);
+    if (node.type === "community" && node.kind === "event") return deliverCommunityEvent(node);
+    if (node.type === "community") return deliverCommunity(node);
     if (node.type === "message") return deliverMessage(node);
     return deliverMail(node);
   }
@@ -159,6 +173,37 @@
 
   function onChat(act, fact) {
     fireExact("chat", (spec) => chatFits(spec, act, fact || {}));
+  }
+
+  function communityFits(spec, act, fact) {
+    const wanted = spec.act || "create";
+    if (spec.type !== "community" || wanted !== act) return false;
+    const name = String(spec.subject || "").trim().toLowerCase();
+    if (name && name !== String(fact.title || "").trim().toLowerCase()) return false;
+    if ((act === "remove" || act === "ban" || act === "restore" || act === "admin" || act === "unadmin") && spec.to && spec.to !== fact.person) return false;
+    if ((act === "create" || act === "privacy") && (spec.kind === "public" || spec.kind === "private") && spec.kind !== fact.kind) return false;
+    return true;
+  }
+
+  function onCommunity(act, fact) {
+    const info = fact || {};
+    nodes.forEach((node) => {
+      if (node.kind !== "action" || fired[node.id] != null || !actionOpen(node)) return;
+      const variants = (node.variants || []).length;
+      const fits = [];
+      const take = (owner) => specsOf(node, owner).forEach((spec) => {
+        if (communityFits(spec, act, info)) fits.push(spec);
+      });
+      if (variants) node.variants.forEach((variant) => take(variant));
+      else take(null);
+      if (!fits.length) return;
+      if (act === "post" || act === "comment") {
+        const matched = fits.filter((spec) => filesFit(spec, info.files || []));
+        classifyFits(node, matched, info.title || "", info.text || "", !!variants);
+        return;
+      }
+      perform((item) => item.id === node.id, false, () => fits[0].pin || "");
+    });
   }
 
   function deliverMail(node) {
@@ -284,6 +329,18 @@
       .replace(/[{｛]\s*текущий пароль\s*[}｝]/gi, () => currentPassword());
   }
 
+  function adoptDirectory() {
+    if (!window.NordEnvironment) return;
+    const env = new URLSearchParams(location.search).get("env") || NordEnvironment.currentId();
+    const resolved = NordEnvironment.resolve(env, diagram);
+    diagram.settings = diagram.settings || {};
+    diagram.settings.refine = resolved.refine;
+    diagram.settings.channels = resolved.channels;
+    diagram.settings.community = resolved.community;
+    diagram.people = resolved.people;
+    people = resolved.people;
+  }
+
   function levelSettings() {
     return diagram.settings || {};
   }
@@ -312,7 +369,112 @@
       addJournalTasks(node);
     }
     if (node && (node.kind === "action" || node.kind === "scene")) creditTasks(node, pin || "");
+    if (node && (node.kind === "action" || node.kind === "scene")) applyScaleEffects(node, pin || "");
     if (node && (node.kind === "action" || node.kind === "scene")) releaseScenes();
+  }
+
+  function scaleEffectsOf(node, pin) {
+    const title = String(node.subject || node.summary || "").trim() || (node.kind === "scene" ? "Сцена" : "Действие");
+    if (node.kind === "scene") {
+      const outcomes = explicitOutcomes(node);
+      if (outcomes) {
+        const outcome = outcomes.find((item) => item.id === pin);
+        return {
+          list: outcome && Array.isArray(outcome.scales) ? outcome.scales : [],
+          why: `${title} · ${String(outcome && outcome.name || "").trim() || "исход"}`
+        };
+      }
+      return { list: Array.isArray(node.scales) ? node.scales : [], why: title };
+    }
+    if ((node.variants || []).length) {
+      if (pin && pin !== "else") {
+        const variant = node.variants.find((item) => item.id === pin);
+        return {
+          list: variant && Array.isArray(variant.scales) ? variant.scales : [],
+          why: `${title} · ${String(variant && variant.name || "").trim() || "вариант"}`
+        };
+      }
+      if (pin === "else") return { list: Array.isArray(node.elseScales) ? node.elseScales : [], why: `${title} · Иначе` };
+      return { list: [], why: "" };
+    }
+    return { list: Array.isArray(node.scales) ? node.scales : [], why: title };
+  }
+
+  function applyScaleEffects(node, pin) {
+    if (!state.stage) return;
+    if (!Array.isArray(state.stage.scales) || !state.stage.scales.length) return;
+    if (!Array.isArray(state.stage.scaleLog)) state.stage.scaleLog = [];
+    const found = scaleEffectsOf(node, pin);
+    let changed = false;
+    found.list.forEach((effect) => {
+      const delta = Number(effect && effect.delta) || 0;
+      if (!effect || !effect.scale || !delta) return;
+      const scale = state.stage.scales.find((item) => item.id === effect.scale);
+      if (!scale) return;
+      const before = Number(scale.value) || 0;
+      scale.value = before + delta;
+      state.stage.scaleLog.push({
+        at: clock.now,
+        name: scale.name || "Шкала",
+        delta,
+        before,
+        after: scale.value,
+        why: found.why
+      });
+      changed = true;
+    });
+    if (!changed) return;
+    persist();
+    if (window.NordScaleDebug) NordScaleDebug.refresh();
+  }
+
+  function scaleClock(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  }
+
+  function refreshScalePanel() {
+    const now = document.getElementById("scaleNow");
+    const log = document.getElementById("scaleLog");
+    if (!now || !log) return;
+    now.replaceChildren();
+    const scales = state.stage && Array.isArray(state.stage.scales) ? state.stage.scales : [];
+    if (!scales.length) now.appendChild(el("p", "", "В окружении нет шкал. Их добавляют на странице окружения, новый прогон подхватит старт."));
+    else scales.forEach((scale) => now.appendChild(el("p", "", `${scale.name || "Шкала"}: ${Number(scale.value) || 0}`)));
+    log.replaceChildren();
+    const history = state.stage && Array.isArray(state.stage.scaleLog) ? state.stage.scaleLog : [];
+    if (!history.length) {
+      log.appendChild(el("p", "quiet", "Пока ничего не менялось."));
+      return;
+    }
+    history.slice().reverse().forEach((item) => {
+      const sign = item.delta > 0 ? `+${item.delta}` : String(item.delta);
+      log.appendChild(el("p", "", `${scaleClock(item.at)} · ${item.why} → ${item.name} ${sign} (${item.before} → ${item.after})`));
+    });
+  }
+
+  function toggleScalePanel() {
+    const open = document.getElementById("scalePanel");
+    if (open) {
+      open.remove();
+      return;
+    }
+    const panel = document.createElement("div");
+    panel.id = "scalePanel";
+    panel.appendChild(el("h2", "", "Шкалы"));
+    panel.appendChild(el("div", "", ""));
+    panel.lastChild.id = "scaleNow";
+    panel.appendChild(el("div", "", ""));
+    panel.lastChild.id = "scaleLog";
+    document.getElementById("desk").appendChild(panel);
+    refreshScalePanel();
+  }
+
+  function bindScaleDebug() {
+    const button = document.getElementById("scaleBtn");
+    if (!button || button.dataset.bound) return;
+    button.dataset.bound = "1";
+    button.addEventListener("click", toggleScalePanel);
   }
 
   function settle() {
@@ -455,7 +617,8 @@
       pin,
       type: part.type || "mail",
       vpnOn: part.vpnOn !== false,
-      act: part.act || (part.type === "portal" ? "login" : "boot"),
+      act: part.act || (part.type === "community" ? "create" : part.type === "portal" ? "login" : "boot"),
+      kind: part.kind === "private" ? "private" : part.kind === "public" ? "public" : "",
       to: part.to || "",
       cc: part.cc || "",
       subject: part.subject || "",
@@ -615,6 +778,62 @@
     });
   }
 
+  function deliverCommunityEvent(node) {
+    if (!window.Workplace || !Workplace.communityApply) return;
+    const acts = ["dm", "create", "post", "comment", "remove", "ban", "restore", "admin", "unadmin", "privacy"];
+    const act = acts.includes(node.communityAct) ? node.communityAct : "create";
+    const from = person(node.from) || { name: "Сообщество" };
+    const attached = attachedFiles(node.files);
+    Workplace.communityApply({
+      act,
+      id: `tg-${node.id}`,
+      who: node.from,
+      name: from.name,
+      title: fill(node.subject || ""),
+      kind: node.communityKind === "private" ? "private" : "public",
+      text: fill(node.text || ""),
+      members: Array.isArray(node.invite) ? node.invite.slice() : [],
+      player: node.invitePlayer !== false,
+      person: node.to || "",
+      file: communityFile(attached)
+    });
+  }
+
+  function deliverCommunity(node) {
+    const from = person(node.from) || { name: "Сообщество" };
+    const attached = attachedFiles(node.files);
+    const text = `${fill(node.text)}${attached.names.length ? `\n\nВложения: ${attached.names.join(", ")}` : ""}`.trim();
+    if (!window.Workplace || !Workplace.communitySay) return null;
+    const postId = Workplace.communitySay({
+      who: node.from,
+      name: from.name,
+      text: text || "Сообщение",
+      room: node.room || node.from,
+      file: communityFile(attached)
+    });
+    return postId ? { id: postId } : null;
+  }
+
+  function communityFile(attached) {
+    const id = attached && attached.ids && attached.ids[0];
+    const file = id && state.nodes && state.nodes[id];
+    return file ? { id, name: file.name, kind: file.kind || "", preview: file.preview || "" } : null;
+  }
+
+  function handleCommunity(id, line, postId) {
+    const text = line && line.text ? line.text : "";
+    let hit = false;
+    nodes.forEach((node) => {
+      if (node.kind !== "scene" || node.type !== "community" || boundLost(node)) return;
+      const bag = sceneState(node);
+      if (!bag.opened || !sceneHit(node, "community", id)) return;
+      hit = true;
+    });
+    if (!hit) return false;
+    sceneTurn("community", id, text, line && line.file ? [line.file.id] : (line && line.files), { address: id, postId: postId || "" });
+    return true;
+  }
+
   function handleChat(id, line) {
     const text = line && line.text ? line.text : "";
     if (!sceneTalkOnly("message", id)) {
@@ -733,16 +952,18 @@
   function install(directory, mailMap, contacts) {
     chats = directory;
     emails = mailMap;
+    const roster = [];
+    contacts.splice(0, contacts.length);
     people.forEach((human) => {
+      contacts.push({ dept: human.dept || "", name: human.name, email: human.email, avatar: human.avatar || "" });
       if (!emails[human.email]) {
         const id = `d${String(human.id).replace(/[^a-z0-9]/gi, "")}`;
         emails[human.email] = id;
-        directory[id] = { name: human.name, role: human.employee ? (human.dept || "Сотрудник") : "Вне компании", city: "", avatar: "" };
+        directory[id] = { name: human.name, role: human.employee ? (human.dept || "Сотрудник") : "Вне компании", city: "", avatar: human.avatar || "" };
       }
-      if (!contacts.some((item) => item.email === human.email)) {
-        contacts.push({ dept: human.dept || "", name: human.name, email: human.email, avatar: "" });
-      }
+      if (emails[human.email]) roster.push(emails[human.email]);
     });
+    directory._roster = roster;
   }
 
   function applyChannels() {
@@ -760,6 +981,7 @@
   }
 
   function prepare() {
+    adoptDirectory();
     if (!state.stage) state.stage = { portalIn: false, password: "", login: "", sessionsKilled: false };
     if (state.name) state.stage.login = loginOf();
     if (!state.stage.password) state.stage.password = portalPassword();
@@ -767,13 +989,25 @@
     if (!state.playReady) {
       state.letters = [];
       state.groups = [];
+      state.tg = null;
+      state.tgCatalog = null;
       state.makingChat = null;
       state.mailUi = { folder: "inbox", letter: "", mode: "read", view: "mail", compose: null };
       applyStart();
+      state.stage.scales = window.NordEnvironment ? NordEnvironment.scales().map((item) => ({ id: item.id, name: item.name || "Шкала", value: Number(item.start) || 0 })) : [];
+      state.stage.scaleLog = [];
       state.playReady = true;
       persist();
     }
     applyChannels();
+    applyCommunity();
+  }
+
+  function applyCommunity() {
+    const community = levelSettings().community;
+    if (!state.playReady) return;
+    if (state.tg) return;
+    state.tgCatalog = community && Array.isArray(community.people) ? community : null;
   }
 
   function applyStart() {
@@ -866,7 +1100,8 @@
     const desk = document.getElementById("desk");
     const old = document.getElementById("taskWidget");
     if (old) old.remove();
-    if (!desk || !bag.tasks.length || !(state.stage && state.stage.portalIn)) return;
+    const onDesk = levelSettings().tasksWhen === "always" || !!(state.stage && state.stage.portalIn);
+    if (!desk || !bag.tasks.length || !onDesk) return;
     const widget = el("aside", "task-widget");
     widget.id = "taskWidget";
     widget.appendChild(el("b", "", "Задачи"));
@@ -922,8 +1157,8 @@
 
   function catalogContractors() {
     const extra = diagram.portal && Array.isArray(diagram.portal.contractors) ? diagram.portal.contractors : [];
-    const defaults = window.NordPortalData && Array.isArray(NordPortalData.contractors) ? NordPortalData.contractors : [];
-    return extra.map((item, index) => Object.assign({}, item, { pick: `level:${item.id || contractorKey(item, index)}` })).concat(defaults.map((item, index) => Object.assign({}, item, { pick: `base:${index}` })));
+    const defaults = window.NordEnvironment ? (NordEnvironment.directory().portal.contractors || []) : (window.NordPortalData && Array.isArray(NordPortalData.contractors) ? NordPortalData.contractors : []);
+    return extra.map((item, index) => Object.assign({}, item, { pick: `level:${item.id || contractorKey(item, index)}` })).concat(defaults.map((item, index) => Object.assign({}, item, { pick: item.id || `base:${index}` })));
   }
 
   function sameParty(left, right) {
@@ -1086,20 +1321,27 @@
     return Array.isArray(node.cast) ? node.cast.filter((item) => item && item.person) : [];
   }
 
+  function communityPrompt(id, fallback) {
+    const own = String(fallback || "").trim();
+    if (own) return own;
+    const human = person(id);
+    return human && human.prompt ? String(human.prompt) : "";
+  }
+
   function sceneSpeakers(node) {
     const lead = {
       id: "lead",
       person: node.from || "",
-      persona: node.persona || "hr",
-      prompt: node.prompt || "",
+      persona: node.type === "community" ? "community" : (node.persona || "hr"),
+      prompt: node.type === "community" ? communityPrompt(node.from, node.prompt) : (node.prompt || ""),
       timeWatch: node.timeWatch === true,
       quiet: Array.isArray(node.quiet) ? node.quiet : []
     };
     return [lead].concat(sceneCast(node).map((item) => ({
       id: item.id,
       person: item.person,
-      persona: item.persona || "hr",
-      prompt: item.prompt || "",
+      persona: node.type === "community" ? "community" : (item.persona || "hr"),
+      prompt: node.type === "community" ? communityPrompt(item.person, item.prompt) : (item.prompt || ""),
       timeWatch: item.timeWatch === true,
       quiet: Array.isArray(item.quiet) ? item.quiet : [],
       seat: item.seat === "to" ? "to" : "cc"
@@ -1118,16 +1360,21 @@
   }
 
   function voiceOf(speaker) {
+    if (speaker && speaker.persona === "community") return "community";
     return speaker && SCENE_PERSONAS.includes(speaker.persona) ? speaker.persona : "hr";
   }
 
   function sceneLists(node) {
-    const people = sceneSpeakers(node).map((item) => item.person).filter(Boolean);
-    if (node.type === "message") {
-      if (isRoom(node.room)) return { mail: [], dm: [], channels: [node.room] };
-      return { mail: [], dm: people, channels: [] };
+    const peopleIds = sceneSpeakers(node).map((item) => item.person).filter(Boolean);
+    if (node.type === "community") {
+      if (node.room) return { mail: [], dm: [], channels: [], community: [node.room] };
+      return { mail: [], dm: [], channels: [], community: peopleIds };
     }
-    return { mail: people, dm: [], channels: [] };
+    if (node.type === "message") {
+      if (isRoom(node.room)) return { mail: [], dm: [], channels: [node.room], community: [] };
+      return { mail: [], dm: peopleIds, channels: [], community: [] };
+    }
+    return { mail: peopleIds, dm: [], channels: [], community: [] };
   }
 
   function livePieces(owner) {
@@ -1240,12 +1487,14 @@
     const lists = sceneLists(node);
     if (channel === "mail") return lists.mail.some((id) => emailOf(id) === address);
     if (channel === "channel") return lists.channels.includes(address);
+    if (channel === "community") return (lists.community || []).includes(address);
     return lists.dm.some((id) => chatOf(id) === address);
   }
 
   function placeLabel(sink) {
     if (!sink) return "";
     if (sink.channel === "mail") return "почта";
+    if (sink.channel === "community") return person(sink.address) ? "личные сообщения" : "сообщество";
     if (sink.channel === "channel") {
       const titled = window.Workplace && Workplace.channelTitle && Workplace.channelTitle(sink.address);
       return titled || SCENE_CHANNELS[sink.address] || "канал";
@@ -1266,7 +1515,9 @@
       return;
     }
     const sent = deliver(node);
-    if (sent && sent.id) bag.letterId = sent.id;
+    if (node.type === "community") {
+      if (sent && sent.id && node.room) bag.communityPost = sent.id;
+    } else if (sent && sent.id) bag.letterId = sent.id;
     bag.lines.push({ from: "them", who: voiceOf({ persona: node.persona }), text: fill(node.text || "") });
     if (String(node.text || "").trim()) scheduleTalk(node, bag, ["lead"]);
     persist();
@@ -1388,6 +1639,18 @@
     const persona = voiceOf(voice);
     const attached = attachedFiles(fileIds);
     const channel = sink && sink.channel;
+    if (channel === "community" && window.Workplace && Workplace.communitySay) {
+      Workplace.communitySay({
+        who: voice.person,
+        name: from.name,
+        text: answer,
+        room: sink.address,
+        postId: sink.postId || "",
+        file: communityFile(attached)
+      });
+      Desk.refreshBadges();
+      return;
+    }
     if (channel === "message" || channel === "channel") {
       const room = sink.address;
       if (!state.chat) state.chat = {};
@@ -1441,6 +1704,7 @@
     const where = placeLabel(sink);
     const line = [where ? `(${where})` : "", spoken, attached.length ? `Вложения: ${attached.join(", ")}.` : ""].filter(Boolean).join(" ");
     if (sink && sink.letterId) bag.letterId = sink.letterId;
+    if (node.type === "community" && node.room && sink && sink.postId && !bag.communityPost) bag.communityPost = sink.postId;
     bag.playerAt = clock.now;
     bag.sentMarks = [];
     bag.heard = {};
@@ -1504,6 +1768,7 @@
   }
 
   function sceneSink(node, bag) {
+    if (node.type === "community") return { channel: "community", address: node.room || node.from, postId: bag.communityPost || "" };
     if (node.type === "message") {
       if (isRoom(node.room)) return { channel: "channel", address: node.room };
       return { channel: "message", address: chatOf(node.from) };
@@ -1670,16 +1935,22 @@
     onInvoicePaid,
     richText(text) { return el("p", "", fill(text)); },
     paintBrowser() { return false; },
+    handleCommunity,
     handleChat,
     handleChannel,
     onChat,
+    onCommunity,
     onSent,
     note() { return ""; },
     sync,
     vpnCode
   };
 
+  window.NordScaleDebug = { refresh: refreshScalePanel };
+  bindScaleDebug();
   window.addEventListener("load", () => {
+    bindScaleDebug();
     if (state.onboardingDone) begin();
   });
+  adoptDirectory();
 }());
