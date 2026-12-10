@@ -109,6 +109,7 @@ function fresh() {
     read: { director: false, invoice: false, it: true },
     flagged: {},
     reviewSeen: false,
+    wall: "office",
     chat: {},
     ledger: []
   };
@@ -177,6 +178,10 @@ function mount() {
     button.addEventListener("click", () => openApp(app.id));
     icons.appendChild(button);
   });
+  const note = el("aside", "desk-note");
+  const phone = window.NordEnvironment && typeof NordEnvironment.phone === "function" ? NordEnvironment.phone() : "+7 916 450-12-08";
+  note.append(el("b", "", "Мой телефон"), el("span", "", phone));
+  document.getElementById("desk").appendChild(note);
   document.getElementById("bell").addEventListener("click", () => {
     if (window.NORD_STAGE === "1") {
       const missed = state.missed || [];
@@ -195,6 +200,8 @@ function mount() {
     }
   });
   document.getElementById("who").addEventListener("click", () => openApp("settings"));
+  const deskSettings = document.getElementById("deskSettings");
+  if (deskSettings) deskSettings.addEventListener("click", () => openApp("settings"));
   document.getElementById("noteList").addEventListener("click", (event) => {
     const note = event.target.closest("[data-app]");
     if (!note) return;
@@ -208,6 +215,7 @@ function mount() {
     if (event.key === "Escape") closePreview();
   });
   paintWho();
+  applyWall();
   applyIcons();
   paintNotes();
   refreshBadges();
@@ -794,8 +802,40 @@ function paintPortal(body) {
   body.append(head, tiles);
 }
 
+const WALLS = [
+  { id: "office", name: "Офис", light: false },
+  { id: "night", name: "Ночь", light: false },
+  { id: "morning", name: "Утро", light: true },
+  { id: "warm", name: "Тёплый", light: true },
+  { id: "ink", name: "Чернила", light: false }
+];
+
+function applyWall() {
+  const desk = document.getElementById("desk");
+  if (!desk) return;
+  const id = WALLS.some((item) => item.id === state.wall) ? state.wall : "office";
+  WALLS.forEach((item) => desk.classList.remove(`wall-${item.id}`));
+  desk.classList.add(`wall-${id}`);
+  desk.classList.toggle("wall-light", !!WALLS.find((item) => item.id === id && item.light));
+}
+
 function paintSettings(body) {
   const box = el("div", "sheet narrow");
+  box.append(el("h2", "", "Фон"));
+  const picks = el("div", "wall-picks");
+  const current = WALLS.some((item) => item.id === state.wall) ? state.wall : "office";
+  WALLS.forEach((wall) => {
+    const button = el("button", `wall-pick wall-${wall.id}${wall.id === current ? " on" : ""}`, wall.name);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      state.wall = wall.id;
+      persist();
+      applyWall();
+      paint("settings");
+    });
+    picks.appendChild(button);
+  });
+  box.appendChild(picks);
   box.append(el("h2", "", "Рабочее место"), el("p", "", "Имя видно на панели. Пока оно хранится только в этой вкладке."));
   const form = el("form", "composer stack");
   const input = document.createElement("input");

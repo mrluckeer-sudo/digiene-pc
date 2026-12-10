@@ -148,7 +148,7 @@ function paintAbout() {
   const current = NordEnvironment.read();
   root.replaceChildren();
   root.append(Object.assign(document.createElement("h2"), { textContent: "Общая информация" }));
-  root.append(Object.assign(document.createElement("p"), { textContent: "Название и описание видны только в списке проектов. Игрок их не видит. Номер телефона игрок видит в приложении «Телефон»." }));
+  root.append(Object.assign(document.createElement("p"), { textContent: "Название и описание видны только в списке проектов. Игрок их не видит. Номер телефона игрок видит первой строкой в контактах на телефоне." }));
   const nameLabel = document.createElement("label");
   nameLabel.className = "field";
   nameLabel.append(document.createTextNode("Название"));

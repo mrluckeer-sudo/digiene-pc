@@ -178,9 +178,13 @@
   function communityFits(spec, act, fact) {
     const wanted = spec.act || "create";
     if (spec.type !== "community" || wanted !== act) return false;
-    const name = String(spec.subject || "").trim().toLowerCase();
-    if (name && name !== String(fact.title || "").trim().toLowerCase()) return false;
-    if ((act === "remove" || act === "ban" || act === "restore" || act === "admin" || act === "unadmin") && spec.to && spec.to !== fact.person) return false;
+    const account = act === "login" || act === "logout" || act === "twofa" || act === "pin" || act === "sessions";
+    if (account) return true;
+    if (act !== "create") {
+      const name = String(spec.subject || "").trim().toLowerCase();
+      if (name && name !== String(fact.title || "").trim().toLowerCase()) return false;
+    }
+    if ((act === "add" || act === "remove" || act === "ban" || act === "restore" || act === "admin" || act === "unadmin") && spec.to && spec.to !== fact.person) return false;
     if ((act === "create" || act === "privacy") && (spec.kind === "public" || spec.kind === "private") && spec.kind !== fact.kind) return false;
     return true;
   }
@@ -197,12 +201,59 @@
       if (variants) node.variants.forEach((variant) => take(variant));
       else take(null);
       if (!fits.length) return;
+      if (act === "create") {
+        judgeCreate(node, fits, info, !!variants);
+        return;
+      }
       if (act === "post" || act === "comment") {
         const matched = fits.filter((spec) => filesFit(spec, info.files || []));
         classifyFits(node, matched, info.title || "", info.text || "", !!variants);
         return;
       }
       perform((item) => item.id === node.id, false, () => fits[0].pin || "");
+    });
+    if (act === "post") scoreChannelPost(info);
+    if (act === "comment") scoreChannelReply(info);
+    if (releaseScenes()) settle();
+  }
+
+  function createRule(spec) {
+    const name = String(spec.subject || "").trim();
+    const about = String(spec.about || "").trim();
+    if (!name && !about) return "";
+    const bits = [];
+    if (name) bits.push(`Название должно соответствовать критерию: ${name}.`);
+    else bits.push("Название может быть любым.");
+    if (about) bits.push(`Если описание есть, оно должно соответствовать критерию: ${about}. Пустое описание подходит.`);
+    else bits.push("Описание не проверяется.");
+    return bits.join(" ");
+  }
+
+  function judgeCreate(node, fits, info, variants) {
+    const ruled = fits.map((spec) => Object.assign({}, spec, { summary: createRule(spec) }));
+    const title = String(info.title || "").trim();
+    const about = String(info.about || "").trim();
+    const text = `Название: ${title || "без названия"}\nОписание: ${about || "нет"}`;
+    classifyFits(node, ruled, title, text, variants, () => wakeCommunityTalk());
+  }
+
+  function playerChannelLine() {
+    const rooms = (state.tg && Array.isArray(state.tg.communities) ? state.tg.communities : []).filter((room) => room && room.player);
+    if (!rooms.length) return "Своего канала у игрока пока нет.";
+    return rooms.map((room) => {
+      const title = String(room.title || "").trim() || "без названия";
+      const about = String(room.about || "").trim();
+      return `Канал игрока называется «${title}». Описание: ${about ? `«${about}»` : "нет"}.`;
+    }).join(" ");
+  }
+
+  function wakeCommunityTalk() {
+    nodes.forEach((node) => {
+      if (node.kind !== "scene" || node.type !== "community" || fired[node.id] != null) return;
+      const bag = state.stage && state.stage.scenes && state.stage.scenes[node.id];
+      if (!bag || !bag.opened || bag.busy) return;
+      if (winningOutcome(node)) return;
+      replyInScene(node, bag, sceneSink(node, bag));
     });
   }
 
@@ -370,7 +421,7 @@
     }
     if (node && (node.kind === "action" || node.kind === "scene")) creditTasks(node, pin || "");
     if (node && (node.kind === "action" || node.kind === "scene")) applyScaleEffects(node, pin || "");
-    if (node && (node.kind === "action" || node.kind === "scene")) releaseScenes();
+    releaseScenes();
   }
 
   function scaleEffectsOf(node, pin) {
@@ -422,6 +473,7 @@
         why: found.why
       });
       changed = true;
+      flashScale(scale.name, delta);
     });
     if (!changed) return;
     persist();
@@ -431,6 +483,23 @@
   function scaleClock(seconds) {
     const total = Math.max(0, Math.floor(Number(seconds) || 0));
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  }
+
+  function flashScale(name, delta) {
+    const desk = document.getElementById("desk");
+    if (!desk || !delta) return;
+    let stack = document.getElementById("scalePops");
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.id = "scalePops";
+      desk.appendChild(stack);
+    }
+    const pill = el("span", delta > 0 ? "scale-pop up" : "scale-pop down", `${delta > 0 ? "+" : "−"} ${name || "Шкала"}`);
+    stack.appendChild(pill);
+    window.setTimeout(() => {
+      pill.remove();
+      if (!stack.childElementCount) stack.remove();
+    }, 5000);
   }
 
   function refreshScalePanel() {
@@ -498,8 +567,15 @@
         mark(node.id);
         moved = true;
       });
+      if (releaseScenes()) moved = true;
     }
-    sync();
+    watchVpn();
+  }
+
+  function watchVpn() {
+    const on = !!(state.vpn && state.vpn.on);
+    vpnSeen = on;
+    fireExact("vpn", (item) => !!item.vpnOn === on);
   }
 
   function perform(match, force, pinFor) {
@@ -621,8 +697,11 @@
       kind: part.kind === "private" ? "private" : part.kind === "public" ? "public" : "",
       to: part.to || "",
       cc: part.cc || "",
+      tos: Array.isArray(part.tos) && part.tos.length ? part.tos.slice() : (part.to ? [part.to] : []),
+      copies: Array.isArray(part.copies) && part.copies.length ? part.copies.slice() : (part.cc ? [part.cc] : []),
       subject: part.subject || "",
       summary: part.summary || "",
+      about: part.about || "",
       contractor: part.contractor || "",
       ok: part.ok !== false,
       partyName: part.partyName || "",
@@ -665,15 +744,18 @@
   function mailFits(spec, letter) {
     const tos = (letter.to || []).map((item) => item.email);
     const copies = (letter.cc || []).map((item) => item.email);
-    if (spec.to && !tos.includes(emailOf(spec.to))) return false;
-    if (spec.cc && !copies.includes(emailOf(spec.cc))) return false;
+    const needTo = Array.isArray(spec.tos) && spec.tos.length ? spec.tos : (spec.to ? [spec.to] : []);
+    const needCc = Array.isArray(spec.copies) && spec.copies.length ? spec.copies : (spec.cc ? [spec.cc] : []);
+    if (needTo.some((id) => !tos.includes(emailOf(id)))) return false;
+    if (needCc.some((id) => !copies.includes(emailOf(id)))) return false;
     if (String(spec.subject || "").trim() && !sameText(fill(spec.subject), letter.subject)) return false;
     return true;
   }
 
-  function classifyFits(node, fits, subject, text, allowElse) {
+  function classifyFits(node, fits, subject, text, allowElse, done) {
     const rich = fits.filter((item) => String(item.summary || "").trim());
     const plain = fits.filter((item) => !String(item.summary || "").trim());
+    const finish = () => { if (typeof done === "function") done(); };
     const fireFit = (fit) => {
       if (fired[node.id] != null) return;
       if (!fit) {
@@ -688,9 +770,11 @@
       if (found) fireFit(found);
       else if (plain.length) fireFit(plain[0]);
       else fireFit(null);
+      finish();
     };
     if (!rich.length) {
       fireFit(plain[0] || null);
+      finish();
       return;
     }
     if (!window.NordAI || !NordAI.enabled()) {
@@ -698,11 +782,15 @@
       return;
     }
     NordAI.classify({ subject, text, options: rich.map((item) => ({ id: item.key, about: item.summary })) }).then((result) => {
-      if (ended || fired[node.id] != null) return;
+      if (ended || fired[node.id] != null) {
+        finish();
+        return;
+      }
       const found = result && result.decided ? rich.find((item) => item.key === result.id) : null;
       if (found) fireFit(found);
       else if (result && result.decided) fireFit(plain[0] || null);
       else fallback();
+      if (result && result.decided) finish();
     });
   }
   function chooseContent(candidates, subject, text) {
@@ -780,7 +868,7 @@
 
   function deliverCommunityEvent(node) {
     if (!window.Workplace || !Workplace.communityApply) return;
-    const acts = ["dm", "create", "post", "comment", "remove", "ban", "restore", "admin", "unadmin", "privacy"];
+    const acts = ["dm", "create", "post", "comment", "add", "remove", "ban", "restore", "admin", "unadmin", "privacy"];
     const act = acts.includes(node.communityAct) ? node.communityAct : "create";
     const from = person(node.from) || { name: "Сообщество" };
     const attached = attachedFiles(node.files);
@@ -794,6 +882,7 @@
       text: fill(node.text || ""),
       members: Array.isArray(node.invite) ? node.invite.slice() : [],
       player: node.invitePlayer !== false,
+      owner: node.playerOwner === true ? "you" : "",
       person: node.to || "",
       file: communityFile(attached)
     });
@@ -866,9 +955,8 @@
   }
 
   function sync() {
-    const on = !!(state.vpn && state.vpn.on);
-    vpnSeen = on;
-    fireExact("vpn", (item) => !!item.vpnOn === on);
+    watchVpn();
+    if (releaseScenes()) settle();
   }
 
   function el(tag, cls, text) {
@@ -1001,6 +1089,243 @@
     }
     applyChannels();
     applyCommunity();
+  }
+
+  function playerChannels() {
+    return levelSettings().playerChannels !== false;
+  }
+
+  function channelLife() {
+    const life = levelSettings().channelLife;
+    if (!life || life.on !== true) return null;
+    const step = Number(life.joinStep) || 3;
+    return {
+      scale: String(life.scale || ""),
+      postAbout: String(life.postAbout || "").trim(),
+      postDelta: Number(life.postDelta) || 0,
+      repeatAbout: String(life.repeatAbout || "").trim(),
+      repeatDelta: Number(life.repeatDelta) || 0,
+      missDelta: Number(life.missDelta) || 0,
+      replyAbout: String(life.replyAbout || "").trim(),
+      replyDelta: Number(life.replyDelta) || 0,
+      harshAbout: String(life.harshAbout || "").trim(),
+      harshDelta: Number(life.harshDelta) || 0,
+      ignoreSeconds: Math.max(0, Number(life.ignoreSeconds) || 0),
+      ignoreDelta: Number(life.ignoreDelta) || 0,
+      windowSeconds: Math.max(0, Number(life.windowSeconds) || 0),
+      paceDelta: Number(life.paceDelta) || 0,
+      rareDelta: Number(life.rareDelta) || 0,
+      quietBelow: Number(life.quietBelow) || 0,
+      talkAbove: Number(life.talkAbove) || 0,
+      joinAt: Number(life.joinAt) || 0,
+      joinStep: step > 0 ? step : 3,
+      leaveBelow: Number(life.leaveBelow) || 0
+    };
+  }
+
+  function lifeBag() {
+    if (!state.stage) state.stage = {};
+    if (!state.stage.life) state.stage.life = { goodAt: [], ignores: {}, joined: [], tone: "" };
+    const bag = state.stage.life;
+    if (!Array.isArray(bag.goodAt)) bag.goodAt = [];
+    if (!bag.ignores) bag.ignores = {};
+    if (!Array.isArray(bag.joined)) bag.joined = [];
+    return bag;
+  }
+
+  function playerRoom(roomId) {
+    const rooms = state.tg && Array.isArray(state.tg.communities) ? state.tg.communities : [];
+    if (roomId) return rooms.find((room) => room && room.id === roomId && room.player) || null;
+    return rooms.find((room) => room && room.player) || null;
+  }
+
+  function lifeName(id) {
+    if (id === "you") return "Игрок";
+    const roster = state.tg && Array.isArray(state.tg.roster) ? state.tg.roster : [];
+    const found = roster.find((person) => person.id === id);
+    return found && found.name ? found.name : "Участник";
+  }
+
+  function scaleValue(id) {
+    const scales = state.stage && Array.isArray(state.stage.scales) ? state.stage.scales : [];
+    const scale = scales.find((item) => item.id === id);
+    return scale ? Number(scale.value) || 0 : 0;
+  }
+
+  function shiftScale(id, delta, why) {
+    const amount = Number(delta) || 0;
+    if (!id || !amount || !state.stage || !Array.isArray(state.stage.scales)) return;
+    const scale = state.stage.scales.find((item) => item.id === id);
+    if (!scale) return;
+    if (!Array.isArray(state.stage.scaleLog)) state.stage.scaleLog = [];
+    const before = Number(scale.value) || 0;
+    scale.value = before + amount;
+    state.stage.scaleLog.push({
+      at: clock.now,
+      name: scale.name || "Шкала",
+      delta: amount,
+      before,
+      after: scale.value,
+      why: why || "Жизнь канала"
+    });
+    persist();
+    flashScale(scale.name, amount);
+    if (window.NordScaleDebug) NordScaleDebug.refresh();
+    breatheChannel();
+  }
+
+  function breatheChannel() {
+    const life = channelLife();
+    const room = playerRoom();
+    if (!life || !room) return;
+    const bag = lifeBag();
+    const roster = (state.tg && Array.isArray(state.tg.roster) ? state.tg.roster : []).filter((person) => person && person.audience);
+    room.members = room.members || [];
+    if (scaleValue(life.scale) < life.leaveBelow) {
+      bag.joined.forEach((id) => {
+        room.members = room.members.filter((item) => item !== id);
+        room.admins = (room.admins || []).filter((item) => item !== id);
+      });
+      bag.joined = [];
+      persist();
+      return;
+    }
+    if (scaleValue(life.scale) < life.joinAt) return;
+    const slots = 1 + Math.floor((scaleValue(life.scale) - life.joinAt) / life.joinStep);
+    bag.joined = bag.joined.filter((id) => room.members.includes(id));
+    while (bag.joined.length < slots) {
+      const next = roster.find((person) => person.id !== "you" && !room.members.includes(person.id));
+      if (!next) break;
+      room.members.push(next.id);
+      bag.joined.push(next.id);
+    }
+    persist();
+  }
+
+  function channelDigest() {
+    const life = channelLife();
+    const room = playerRoom();
+    if (!life || !room) return "";
+    const posts = (room.posts || []).slice(-4);
+    if (!posts.length) return "В канале игрока пока нет постов.";
+    const lines = posts.map((post) => {
+      const comments = (post.comments || []).slice(-3).map((item) => `${lifeName(item.who)}: ${String(item.text || "").trim() || "без текста"}`);
+      const body = String(post.text || "").trim() || "без текста";
+      return comments.length ? `Пост: ${body}. Комментарии: ${comments.join(" | ")}.` : `Пост: ${body}.`;
+    });
+    const tone = lifeBag().tone;
+    return ["Участники видят канал игрока.", lines.join(" "), tone ? `Последний ответ игрока в обсуждении: ${tone}.` : ""].filter(Boolean).join(" ");
+  }
+
+  function channelAside() {
+    const life = channelLife();
+    const room = playerRoom();
+    if (!life || !room) return "";
+    const value = scaleValue(life.scale);
+    const mood = value < life.quietBelow
+      ? "Сейчас каналу мало отклика: не ставь реакцию и не пиши, если тебя не спросили и не отметили."
+      : value >= life.talkAbove
+        ? "Каналу живо: можно ответить, реакцию ставь чуть смелее, чем обычно."
+        : "";
+    return [channelDigest(), mood].filter(Boolean).join(" ");
+  }
+
+  function channelCrowd(room) {
+    const life = channelLife();
+    if (!life || !room || !room.player) return null;
+    const value = scaleValue(life.scale);
+    if (value < life.quietBelow) return { speakers: 0, thread: 0, quiet: true };
+    if (value >= life.talkAbove) return { speakers: 3, thread: 2, quiet: false };
+    return { speakers: 1, thread: 1, quiet: false };
+  }
+
+  function lifePick(text, options) {
+    const ready = options.filter((item) => item.about);
+    if (!ready.length || !String(text || "").trim()) return Promise.resolve("");
+    if (!window.NordAI || !NordAI.enabled()) return Promise.resolve("");
+    return NordAI.classify({ subject: "", text, options: ready }).then((result) => (result && result.decided ? result.id : ""));
+  }
+
+  function scoreChannelPost(info) {
+    const life = channelLife();
+    const room = playerRoom(info && info.roomId);
+    if (!life || !room) return;
+    const text = String(info.text || "").trim();
+    if (!text) return;
+    const prior = (room.posts || []).slice(0, -1).slice(-6).map((post) => String(post.text || "").trim()).filter(Boolean);
+    const packed = `Новый пост:\n${text}\n\nУже опубликованные посты:\n${prior.join("\n---\n") || "нет"}`;
+    const options = [];
+    if (life.postAbout) options.push({ id: "good", about: life.postAbout });
+    if (life.repeatAbout) options.push({ id: "repeat", about: life.repeatAbout });
+    if (life.postAbout) options.push({ id: "miss", about: "Пост не подходит под критерий хорошего и не является повтором уже опубликованных." });
+    lifePick(packed, options).then((id) => {
+      if (!channelLife() || !playerRoom(room.id)) return;
+      const bag = lifeBag();
+      if (id === "repeat") {
+        shiftScale(life.scale, life.repeatDelta, "Жизнь канала · повтор поста");
+        return;
+      }
+      if (id === "miss") {
+        shiftScale(life.scale, life.missDelta, "Жизнь канала · пост не подошёл");
+        return;
+      }
+      if (id === "good" || !life.postAbout) {
+        const recent = life.windowSeconds && bag.goodAt.some((at) => clock.now - at <= life.windowSeconds);
+        bag.goodAt.push(clock.now);
+        bag.rareMarked = false;
+        shiftScale(life.scale, life.postDelta + (recent ? life.paceDelta : 0), recent ? "Жизнь канала · хороший пост вслед за другим" : "Жизнь канала · хороший пост");
+      }
+    });
+  }
+
+  function scoreChannelReply(info) {
+    const life = channelLife();
+    const room = playerRoom(info && info.roomId);
+    if (!life || !room) return;
+    const answering = !!(info && (info.reply || info.others));
+    if (!answering) return;
+    const text = String(info.text || "").trim();
+    if (!text || (!life.replyAbout && !life.harshAbout)) return;
+    const options = [];
+    if (life.replyAbout) options.push({ id: "kind", about: life.replyAbout });
+    if (life.harshAbout) options.push({ id: "harsh", about: life.harshAbout });
+    lifePick(text, options).then((id) => {
+      if (!channelLife()) return;
+      const bag = lifeBag();
+      if (id === "harsh") {
+        bag.tone = "жёсткий";
+        shiftScale(life.scale, life.harshDelta, "Жизнь канала · жёсткий ответ");
+      } else if (id === "kind") {
+        bag.tone = "доброжелательный";
+        shiftScale(life.scale, life.replyDelta, "Жизнь канала · доброжелательный ответ");
+      }
+    });
+  }
+
+  function tickChannelLife() {
+    const life = channelLife();
+    const room = playerRoom();
+    if (!life || !room || !life.ignoreSeconds) return;
+    const bag = lifeBag();
+    (room.posts || []).forEach((post) => {
+      (post.comments || []).forEach((comment) => {
+        if (!comment || comment.who === "you" || bag.ignores[comment.id]) return;
+        const later = (post.comments || []).some((item) => item.who === "you" && (item.ts || 0) >= (comment.ts || 0));
+        if (later) {
+          bag.ignores[comment.id] = true;
+          return;
+        }
+        if (Date.now() - (comment.ts || Date.now()) < life.ignoreSeconds * 1000) return;
+        bag.ignores[comment.id] = true;
+        bag.tone = "проигнорировал комментарий";
+        shiftScale(life.scale, life.ignoreDelta, "Жизнь канала · комментарий без ответа");
+      });
+    });
+    if (!life.windowSeconds || !bag.goodAt.length || bag.rareMarked) return;
+    const last = bag.goodAt[bag.goodAt.length - 1];
+    if (clock.now - last <= life.windowSeconds) return;
+    bag.rareMarked = true;
+    shiftScale(life.scale, life.rareDelta, "Жизнь канала · хороших постов давно не было");
   }
 
   function applyCommunity() {
@@ -1397,11 +1722,89 @@
     return expect.every((id) => bag.files.includes(id));
   }
 
+  function liveStates(owner) {
+    return (owner.states || []).filter((item) => item && item.kind);
+  }
+
+  function stateMet(item) {
+    if (!item || !item.kind) return false;
+    if (item.kind === "vpn") return !!(state.vpn && state.vpn.on) === (item.on !== false);
+    if (item.kind === "twofa") {
+      const auth = state.tg && state.tg.auth;
+      return !!(auth && auth.twoFactor) === (item.on !== false);
+    }
+    if (item.kind === "communityIn") {
+      const auth = state.tg && state.tg.auth;
+      return !!(auth && auth.in) === (item.on !== false);
+    }
+    if (item.kind === "privacy") {
+      const access = item.access === "public" ? "public" : "private";
+      const name = String(item.subject || "").trim().toLowerCase();
+      const rooms = (state.tg && Array.isArray(state.tg.communities) ? state.tg.communities : []).filter((room) => room && (!name || String(room.title || "").trim().toLowerCase() === name));
+      return rooms.some((room) => (room.kind === "private" ? "private" : "public") === access);
+    }
+    if (item.kind === "scale") {
+      const scales = state.stage && state.stage.scales;
+      const scale = scales && scales.find((row) => row.id === item.scale);
+      if (!scale) return false;
+      const minText = String(item.min ?? "").trim();
+      const maxText = String(item.max ?? "").trim();
+      if (!minText && !maxText) return false;
+      const value = Number(scale.value) || 0;
+      if (minText) {
+        const min = Number(minText);
+        if (!Number.isFinite(min) || value < min) return false;
+      }
+      if (maxText) {
+        const max = Number(maxText);
+        if (!Number.isFinite(max) || value > max) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function stateText(item) {
+    if (item.kind === "vpn") return item.on === false ? "VPN выключен" : "VPN включён";
+    if (item.kind === "twofa") return item.on === false ? "второй фактор выключен" : "второй фактор включён";
+    if (item.kind === "communityIn") return item.on === false ? "из сообщества вышли" : "в сообществе выполнен вход";
+    if (item.kind === "privacy") {
+      const access = item.access === "public" ? "публичное" : "приватное";
+      const name = String(item.subject || "").trim();
+      return name ? `«${name}» ${access}` : `канал ${access}`;
+    }
+    if (item.kind === "scale") {
+      const scales = state.stage && state.stage.scales;
+      const scale = scales && scales.find((row) => row.id === item.scale);
+      const name = (scale && scale.name) || "шкала";
+      const min = String(item.min ?? "").trim();
+      const max = String(item.max ?? "").trim();
+      if (min && max) return `${name} от ${min} до ${max}`;
+      if (min) return `${name} от ${min}`;
+      if (max) return `${name} до ${max}`;
+      return `${name} без границ`;
+    }
+    return "состояние";
+  }
+
+  function stateReport(owner) {
+    const list = liveStates(owner);
+    if (!list.length) return "";
+    return `Состояния: ${list.map((item) => `${stateText(item)} — ${stateMet(item) ? "да" : "нет"}`).join(", ")}.`;
+  }
+
+  function statesReady(owner) {
+    const list = liveStates(owner);
+    if (!list.length) return true;
+    return list.every(stateMet);
+  }
+
   function ownerMet(owner, bag) {
     const wantsFiles = (owner.expectFiles || []).length > 0;
     const wantsActions = boundActions(owner);
-    if (!wantsFiles && !wantsActions) return false;
-    return filesReady(owner, bag) && (!wantsActions || actionsDone(owner));
+    const wantsStates = liveStates(owner).length > 0;
+    if (!wantsFiles && !wantsActions && !wantsStates) return false;
+    return filesReady(owner, bag) && (!wantsActions || actionsDone(owner)) && statesReady(owner);
   }
 
   function winningOutcome(node) {
@@ -1476,11 +1879,15 @@
   }
 
   function releaseScenes() {
+    let moved = false;
     nodes.forEach((node) => {
       if (node.kind !== "scene") return;
       const winner = winningOutcome(node);
-      if (winner) mark(node.id, winner.id || "");
+      if (!winner || fired[node.id] != null) return;
+      mark(node.id, winner.id || "");
+      moved = true;
     });
+    return moved;
   }
 
   function sceneHit(node, channel, address) {
@@ -1564,8 +1971,10 @@
       const ledger = [
         "Исход уже выбран игрой и больше не меняется.",
         title ? `Засчитан исход «${title}».` : "Исход засчитан.",
+        node.type === "community" ? playerChannelLine() : "",
+        node.type === "community" ? channelDigest() : "",
         "Ответь на последнюю реплику коротко и по-человечески. Можно просто поговорить. Ничего не проси, не напоминай про файлы и действия и не начинай новую проверку."
-      ].join(" ");
+      ].filter(Boolean).join(" ");
       const room = Math.max(0, 2000 - ledger.length - 1);
       return [fitPrompt(prompt, room), ledger].filter(Boolean).join(" ").slice(0, 2000);
     }
@@ -1583,13 +1992,22 @@
       return [
         `${index + 1}. ${name}: ${ready ? "выполнен" : "ещё нет"}.`,
         expect.length ? `Файлы есть: ${have.join(", ") || "ничего"}. Не хватает: ${lack.join(", ") || "ничего"}.` : "",
-        actionReport(owner)
+        actionReport(owner),
+        stateReport(owner)
       ].filter(Boolean).join(" ");
     });
     const title = winner ? (String(winner.name || "").trim() || "исход") : "";
     const offer = (node.offerFiles || []).map((id) => artifactLabel(id)).filter(Boolean);
+    const channel = node.type === "community" ? playerChannelLine() : "";
+    const digest = node.type === "community" ? channelDigest() : "";
+    const unmetChannel = channel && channel !== "Своего канала у игрока пока нет." && !winner
+      ? "Если в этом учёте создание канала ещё не сделано, название или описание не подошли под критерий."
+      : "";
     const ledger = [
       "Учёт исхода — факт. Исход выбирает игра, не ты. Называй эти файлы. Не говори, что ещё проверишь.",
+      channel,
+      digest,
+      unmetChannel,
       winner
         ? `Сработал исход «${title}». Поблагодари в контексте разговора. Если напишут ещё, отвечай по-человечески и ничего больше не проси.`
         : "Исход ещё не выбран. Спроси только то, чего не хватает.",
@@ -1915,6 +2333,7 @@
     clock.timer = window.setInterval(() => {
       clock.now += 1;
       settle();
+      tickChannelLife();
       tickTalkScenes();
       tickTimeScenes();
     }, 1000);
@@ -1940,6 +2359,9 @@
     handleChannel,
     onChat,
     onCommunity,
+    playerChannels,
+    channelAside,
+    channelCrowd,
     onSent,
     note() { return ""; },
     sync,

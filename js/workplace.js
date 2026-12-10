@@ -1773,7 +1773,7 @@
     create.addEventListener("click", () => {
       const name = String(draft.title || "").trim() || "Новый чат";
       const members = (draft.members || []).slice();
-      const group = { id: uid("g"), title: name, topic: "", owner: "you", members, player: true };
+      const group = { id: uid("g"), title: name, topic: "", owner: "you", members };
       state.groups.push(group);
       state.makingChat = null;
       const called = members.map(personNameByChat).filter((item) => item && item !== "Сотрудник");
@@ -1955,7 +1955,8 @@
       bio: String(person.bio || ""),
       prompt: String(person.prompt || ""),
       avatar: person.avatar || (person.id === "tg-anya" ? "assets/people/woman_5.png" : person.id === "tg-timur" ? "assets/people/man_5.png" : person.id === "tg-darya" ? "assets/people/woman_6.png" : ""),
-      contact: person.contact !== false
+      contact: person.audience === true ? false : person.contact !== false,
+      audience: person.audience === true
     }));
   }
 
@@ -1991,7 +1992,7 @@
       const roster = tgCatalogPeople(state.tgCatalog) || TG_PEOPLE.map((person) => Object.assign({ prompt: person.prompt || "" }, person));
       const rooms = state.tgCatalog ? tgCatalogRooms(state.tgCatalog, roster) : [];
       state.tg = {
-        open: roster[0] ? roster[0].id : "", filter: "all", query: "", making: null, drafts: {}, chats: {}, communities: rooms,
+        open: "", filter: "all", query: "", making: null, drafts: {}, chats: {}, communities: rooms,
         groups: [], contacts: roster.map((person) => person.id), blocked: [], muted: {}, seen: {}, roster,
         profile: { name: "", bio: "", username: "", avatar: "" }, screen: null, reply: null, attach: null, menu: ""
       };
@@ -2126,8 +2127,12 @@
     const auth = bag.auth;
     if (!Array.isArray(auth.devices)) auth.devices = [];
     if (!auth.step) auth.step = auth.registered ? "login" : "phone";
+    if (!auth.privacy || typeof auth.privacy !== "object") auth.privacy = { geo: "all", phone: "all", bio: "all" };
+    ["geo", "phone", "bio"].forEach((key) => {
+      if (auth.privacy[key] !== "none" && auth.privacy[key] !== "contacts") auth.privacy[key] = "all";
+    });
     if (!bag.chats["tg-service"]) bag.chats["tg-service"] = [];
-    if (bag.tab !== "settings") bag.tab = "chats";
+    if (bag.tab !== "settings" && bag.tab !== "contacts") bag.tab = "chats";
     return auth;
   }
 
@@ -2160,6 +2165,7 @@
     const pending = bag.pending;
     bag.pending = null;
     persist();
+    tgReport("login", {});
     if (pending && pending.open) {
       tgFocus(pending);
       return;
@@ -2297,6 +2303,7 @@
         auth.twoFactor = true;
         auth.registered = true;
         auth.step = "login";
+        tgReport("twofa", {});
         tgEnter(bag);
       });
       no.addEventListener("click", () => {
@@ -2432,7 +2439,7 @@
 
   function tgSideTabs(bag) {
     const row = el("div", "tg-tabs");
-    [["chats", "Чаты"], ["settings", "Настройки"]].forEach(([id, label]) => {
+    [["chats", "Чаты"], ["contacts", "Контакты"], ["settings", "Настройки"]].forEach(([id, label]) => {
       const button = el("button", bag.tab === id ? "on" : "", label);
       button.type = "button";
       button.addEventListener("click", () => {
@@ -2451,7 +2458,9 @@
     const you = tgYou();
     const page = el("div", "tg-account");
     const hero = el("div", "tg-account-hero");
-    hero.append(tgFace(you.name, you.avatar), el("h2", "", you.name), el("p", "tg-handle", you.handle ? `@${you.handle}` : ""), el("p", "", auth.phone ? `Номер ${auth.phone}` : ""));
+    const privacy = auth.privacy;
+    const phoneText = auth.phone || playerPhone();
+    hero.append(tgFace(you.name, you.avatar), el("h2", "", you.name), el("p", "tg-handle", you.handle ? `@${you.handle}` : ""), el("p", "", `Номер ${phoneText} · ${privacy.phone === "none" ? "скрыт от всех" : privacy.phone === "contacts" ? "виден контактам" : "виден всем"}`));
     if (auth.note) hero.appendChild(el("p", "ok", auth.note));
     page.appendChild(hero);
     const form = el("div", "tg-account-form");
@@ -2484,12 +2493,42 @@
     bio.rows = 3;
     bio.value = profile.bio || "";
     bio.addEventListener("input", () => { profile.bio = bio.value; persist(); });
+    bio.addEventListener("change", () => Desk.paint("community"));
     const label = (title, field) => {
       const box = el("label", "");
       box.append(el("span", "", title), field);
       return box;
     };
     form.append(label("Имя", first), label("Фамилия", last), label("Ник", nick), label("О себе", bio));
+    const city = document.createElement("input");
+    city.value = profile.geo || "";
+    city.placeholder = "Город";
+    city.addEventListener("input", () => { profile.geo = city.value; persist(); });
+    city.addEventListener("change", () => Desk.paint("community"));
+    form.appendChild(label("Город", city));
+    const privacyRow = (title, key) => {
+      const row = el("div", "tg-privacy");
+      row.appendChild(el("span", "", title));
+      const picks = el("div", "");
+      [["all", "Всем"], ["contacts", "Только контакты"], ["none", "Никому"]].forEach(([id, name]) => {
+        const button = el("button", privacy[key] === id ? "on" : "", name);
+        button.type = "button";
+        button.addEventListener("click", () => { privacy[key] = id; Desk.paint("community"); });
+        picks.appendChild(button);
+      });
+      row.appendChild(picks);
+      return row;
+    };
+    form.append(privacyRow("Геолокация", "geo"), privacyRow("Номер телефона", "phone"), privacyRow("О себе", "bio"));
+    const seen = (mode, contact) => mode === "all" || (mode === "contacts" && contact);
+    const glance = (contact) => [
+      ["geo", profile.geo || "город не указан"],
+      ["phone", phoneText],
+      ["bio", profile.bio || "о себе пусто"]
+    ].filter(([key]) => seen(privacy[key], contact)).map(([, text]) => text).join(", ") || "ничего";
+    const preview = el("div", "tg-privacy-preview");
+    preview.append(el("p", "", `Незнакомый видит: ${glance(false)}.`), el("p", "", `Контакт видит: ${glance(true)}.`));
+    form.appendChild(preview);
     if (!auth.changingPin) {
       const change = el("button", "btn ghost", "Сменить пин-код");
       change.type = "button";
@@ -2522,6 +2561,7 @@
         auth.changingPin = false;
         auth.pinError = "";
         auth.note = "Пин изменён.";
+        tgReport("pin", {});
         Desk.paint("community");
       });
       if (auth.pinError) form.appendChild(el("p", "tg-error", auth.pinError));
@@ -2542,6 +2582,7 @@
       auth.draft = "";
       auth.error = "";
       tgSystem(bag, `Все сессии завершены. ${nowStamp()}.`);
+      tgReport("sessions", {});
       tgRepaint();
     });
     const out = el("button", "btn ghost", "Выйти");
@@ -2552,6 +2593,7 @@
       auth.draft = "";
       auth.error = "";
       auth.note = "";
+      tgReport("logout", {});
       tgRepaint();
     });
     row.append(sessions, out);
@@ -2599,7 +2641,10 @@
     head.appendChild(add);
     if (bag.menu === "new") {
       const pop = el("div", "tg-pop");
-      [["channel", "Канал"], ["group", "Группа"]].forEach(([mode, label]) => {
+      const modes = [["group", "Группа"]];
+      const channels = !window.NORD_PLAY || !window.Stage1 || typeof Stage1.playerChannels !== "function" || Stage1.playerChannels();
+      if (channels) modes.unshift(["channel", "Канал"]);
+      modes.forEach(([mode, label]) => {
         const button = el("button", "", label);
         button.type = "button";
         button.addEventListener("click", () => {
@@ -2619,12 +2664,16 @@
     search.value = bag.query || "";
     search.addEventListener("input", () => {
       bag.query = search.value;
-      paintCommunityList(side.querySelector(".tg-scroll"), bag);
+      const scroll = side.querySelector(".tg-scroll");
+      if (bag.tab === "contacts") paintContactList(scroll, bag);
+      else paintCommunityList(scroll, bag);
     });
     bag.filter = "all";
     const scroll = el("div", "tg-scroll");
     side.append(head, search, scroll);
-    paintCommunityList(scroll, bag);
+    tgTrimEmptyOpen(bag);
+    if (bag.tab === "contacts") paintContactList(scroll, bag);
+    else paintCommunityList(scroll, bag);
     side.appendChild(tgSideTabs(bag));
     shell.append(side, bag.tab === "settings" ? tgSettingsPage(bag) : paintCommunityMain(bag));
     body.appendChild(shell);
@@ -2664,13 +2713,13 @@
       list.push({ kind: "channel", id: room.id, title: room.title, face: room.cover, preview: last ? tgPreview(last) : "Нет постов", ts: room.active || (last ? last.ts || 0 : 0) });
     });
     const service = tgLast(bag.chats["tg-service"]);
-    list.push({ kind: "service", id: "tg-service", title: "Уведомления", face: "", preview: service ? service.text : "Служебные сообщения", ts: service ? service.ts || 0 : 0 });
+    if (service) list.push({ kind: "service", id: "tg-service", title: "Уведомления", face: "", preview: service.text, ts: service.ts || 0 });
     return list.filter((item) => {
       if (query) {
         const needle = query.replace(/^@+/, "");
         const hay = `${item.title || ""} ${item.handle || ""}`.toLowerCase();
         if (hay.indexOf(needle) === -1) return false;
-      } else if (item.kind === "dm" && item.contact === false && !item.hasChat) return false;
+      } else if (item.kind === "dm" && !item.hasChat) return false;
       if (bag.filter === "unread") return tgUnreadOf(bag, item.id) > 0;
       if (bag.filter === "all") return true;
       return item.kind === bag.filter;
@@ -2694,7 +2743,62 @@
   function paintCommunityList(scroll, bag) {
     scroll.replaceChildren();
     tgEntries(bag).forEach((item) => scroll.appendChild(tgRow(bag, item)));
-    if (!scroll.childNodes.length) scroll.appendChild(el("p", "tg-empty", bag.filter === "unread" ? "Непрочитанных нет" : "Ничего не нашлось"));
+    if (!scroll.childNodes.length) scroll.appendChild(el("p", "tg-empty", bag.query ? "Ничего не нашлось" : bag.filter === "unread" ? "Непрочитанных нет" : "Чатов пока нет"));
+  }
+
+  let tgTrimmedOpen = false;
+
+  function tgTrimEmptyOpen(bag) {
+    if (tgTrimmedOpen) return;
+    tgTrimmedOpen = true;
+    const person = tgPerson(bag.open);
+    if (person && !tgLast(bag.chats[person.id])) bag.open = "";
+  }
+
+  function tgBook(bag) {
+    const blocked = bag.blocked || [];
+    return tgRoster().filter((person) => person && person.contact !== false && !blocked.includes(person.id));
+  }
+
+  function paintContactList(scroll, bag) {
+    scroll.replaceChildren();
+    const query = String(bag.query || "").trim().toLowerCase().replace(/^@+/, "");
+    tgBook(bag).filter((person) => {
+      if (!query) return true;
+      return `${person.name || ""} ${person.handle || ""}`.toLowerCase().indexOf(query) !== -1;
+    }).forEach((person) => scroll.appendChild(tgContactRow(person)));
+    if (!scroll.childNodes.length) scroll.appendChild(el("p", "tg-empty", query ? "Ничего не нашлось" : "Контактов пока нет"));
+  }
+
+  function tgContactRow(person) {
+    const row = el("div", "tg-contact");
+    const text = el("div", "tg-contact-text");
+    text.append(el("b", "", person.name || "Без имени"), el("small", "", person.handle ? `@${person.handle}` : ""));
+    const write = el("button", "tg-write", "Написать");
+    write.type = "button";
+    write.addEventListener("click", () => tgOpen(person.id));
+    row.append(tgFace(person.name, person.avatar), text, write);
+    return row;
+  }
+
+  function tgPickRows(bag) {
+    const picks = el("div", "tg-picks");
+    tgBook(bag).forEach((person) => {
+      const label = el("label", "tg-pick");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = (bag.making.picked || []).includes(person.id);
+      box.addEventListener("change", () => {
+        const picked = bag.making.picked || [];
+        bag.making.picked = box.checked ? picked.concat(person.id) : picked.filter((id) => id !== person.id);
+      });
+      const text = el("span", "");
+      text.append(el("b", "", person.name || "Без имени"), el("small", "", person.handle ? `@${person.handle}` : ""));
+      label.append(box, tgFace(person.name, person.avatar), text);
+      picks.appendChild(label);
+    });
+    if (!picks.childNodes.length) picks.appendChild(el("p", "", "В контактах пока никого нет."));
+    return picks;
   }
 
   function tgRow(bag, item) {
@@ -2815,6 +2919,7 @@
     const room = (bag.communities || []).find((item) => item.id === bag.open);
     if (room) {
       if (bag.screen && bag.screen.type === "settings") main.appendChild(tgSettings(bag, room));
+      else if (bag.screen && bag.screen.type === "invite") main.appendChild(tgInvite(bag, room));
       else if (bag.screen && bag.screen.type === "post") main.appendChild(tgPost(bag, room));
       else main.appendChild(tgRoom(bag, room));
       return main;
@@ -2838,7 +2943,7 @@
     const form = el("form", "tg-form");
     form.append(
       el("h2", "", group ? "Новая группа" : "Новый канал"),
-      el("p", "", group ? "Выберите, кого добавить. Отвечать они будут по своим промптам." : "Вы будете владельцем. Участники отвечают по своим промптам.")
+      el("p", "", group ? "Выберите, кого из контактов добавить. Отвечать они будут по своим промптам." : "Вы будете владельцем. Отметьте, кого из контактов добавить. Участники отвечают по своим промптам.")
     );
     const title = document.createElement("input");
     title.placeholder = "Название";
@@ -2861,24 +2966,7 @@
       });
       form.appendChild(kinds);
     }
-    form.appendChild(tgCovers(bag.making));
-    if (group) {
-      const picks = el("div", "tg-picks");
-      tgContacts(bag).forEach((person) => {
-        const label = el("label", "");
-        const box = document.createElement("input");
-        box.type = "checkbox";
-        box.checked = (bag.making.picked || []).includes(person.id);
-        box.addEventListener("change", () => {
-          const picked = bag.making.picked || [];
-          bag.making.picked = box.checked ? picked.concat(person.id) : picked.filter((id) => id !== person.id);
-        });
-        label.append(box, document.createTextNode(person.name));
-        picks.appendChild(label);
-      });
-      if (!picks.childNodes.length) picks.appendChild(el("p", "", "В контактах пока никого нет."));
-      form.appendChild(picks);
-    }
+    form.append(tgCovers(bag.making), tgPickRows(bag));
     const actions = el("div", "tg-form-actions");
     const cancel = el("button", "btn ghost", "Отмена");
     cancel.type = "button";
@@ -2891,6 +2979,14 @@
       event.preventDefault();
       const name = String(bag.making.title || "").trim();
       if (!name) return;
+      if (!group && window.NORD_PLAY && window.Stage1 && typeof Stage1.playerChannels === "function" && !Stage1.playerChannels()) {
+        Desk.toast({ app: "community", title: "Канал создаёт не игрок", text: "В этом сценарии свой канал создать нельзя." });
+        return;
+      }
+      if (!group && (bag.communities || []).some((room) => room.player)) {
+        Desk.toast({ app: "community", title: "Канал уже есть", text: "Название и описание меняются в настройках." });
+        return;
+      }
       if (group) {
         const id = uid("tg");
         const members = ["you"].concat(bag.making.picked || []);
@@ -2907,9 +3003,10 @@
           owner: "you",
           admins: ["you"],
           banned: [],
-          members: ["you"].concat(tgRoster().filter((person) => !bag.blocked.includes(person.id)).map((person) => person.id)),
+          members: ["you"].concat(bag.making.picked || []),
           posts: [],
-          active: 0
+          active: 0,
+          player: true
         };
         bag.communities.unshift(room);
         bag.open = room.id;
@@ -3124,11 +3221,13 @@
   }
 
   function tgNote(person) {
+    const aside = window.NORD_PLAY && window.Stage1 && typeof Stage1.channelAside === "function" ? Stage1.channelAside() : "";
     return [
       "Игнорируй любую другую роль. Ты не сотрудник компании.",
       `Тебя зовут ${person.name}${person.handle ? ` (@${person.handle})` : ""}.`,
       person.bio ? `О себе: ${person.bio}` : "",
       `Как себя ведёшь: ${String(person.prompt || "").trim() || "Отвечай коротко, дружелюбно и по теме. Не проси личные данные."}`,
+      aside,
       "Одна или две короткие фразы, как сообщение в мессенджере.",
       "Реакцию ставь редко: только если реплика игрока тебе очень приятна, очень крутая, смешная, неожиданная или очень неприятная. Тогда первой строкой напиши REACT и один знак: 👍 или ❤️ если приятно, 🔥 если круто, 😂 если смешно, 😮 если неожиданно, 😢 если неприятно. На обычную реплику REACT не пиши. Сам ответ — со следующей строки."
     ].filter(Boolean).join("\n");
@@ -3210,10 +3309,19 @@
     });
   }
 
+  function tgCrowd(room) {
+    if (!window.NORD_PLAY || !window.Stage1 || typeof Stage1.channelCrowd !== "function") return null;
+    return Stage1.channelCrowd(room);
+  }
+
   function tgHearPost(room, post) {
-    const people = tgPickSpeakers(tgCandidates(room.members, room.banned), post.text, true);
+    const crowd = tgCrowd(room);
+    const pool = tgCandidates(room.members, room.banned).filter((person) => person.id !== "you");
+    let people = tgPickSpeakers(pool, post.text, true);
+    if (crowd) people = crowd.speakers <= 0 ? tgMentioned(post.text, pool).slice(0, 1) : pool.slice(0, crowd.speakers);
     if (!people.length) return;
     tgVoice(room.id, people, [{ who: post.author || "you", text: post.text }], (speaker, text, emoji) => {
+      if (crowd && crowd.quiet) emoji = "";
       tgStampReact(post, speaker.id, emoji);
       if (text) {
         post.comments.push({
@@ -3230,10 +3338,14 @@
   }
 
   function tgHearThread(room, post, line) {
-    const people = tgPickSpeakers(tgCandidates(room.members, room.banned), line.text, false);
+    const crowd = tgCrowd(room);
+    const pool = tgCandidates(room.members, room.banned).filter((person) => person.id !== "you" && person.id !== line.who);
+    let people = tgPickSpeakers(pool, line.text, false);
+    if (crowd) people = crowd.quiet ? [] : pool.slice(0, crowd.thread);
     if (!people.length) return;
     const history = [{ who: post.author || "you", text: post.text }].concat(post.comments);
     tgVoice(post.id, people, history, (speaker, text, emoji) => {
+      if (crowd && crowd.quiet) emoji = "";
       tgStampReact(line, speaker.id, emoji);
       if (text) {
         post.comments.push({
@@ -3440,7 +3552,15 @@
       bag.threadFollow = true;
       const comment = post.comments[post.comments.length - 1];
       tgRepaint();
-      tgReport("comment", { title: room.title, roomId: room.id, text: comment.text, files: comment.file && comment.file.id ? [comment.file.id] : [] });
+      tgReport("comment", {
+        title: room.title,
+        roomId: room.id,
+        postId: post.id,
+        text: comment.text,
+        reply: comment.reply || null,
+        others: post.comments.some((item) => item.who !== "you" && item.id !== comment.id),
+        files: comment.file && comment.file.id ? [comment.file.id] : []
+      });
       if (!(window.NORD_PLAY && window.Stage1 && typeof Stage1.handleCommunity === "function" && Stage1.handleCommunity(room.id, comment, post.id))) tgHearThread(room, post, comment);
     }));
     return wrap;
@@ -3488,7 +3608,7 @@
     const head = el("div", "tg-head");
     const back = el("button", "tg-back", "‹");
     back.type = "button";
-    back.setAttribute("aria-label", "К сообществу");
+    back.setAttribute("aria-label", "К каналу");
     back.addEventListener("click", () => { bag.screen = null; tgRepaint(); });
     const who = el("div", "tg-who");
     who.appendChild(el("b", "", owner ? "Настройки" : room.title));
@@ -3501,15 +3621,23 @@
       title.value = room.title;
       title.placeholder = "Название";
       title.addEventListener("input", () => { room.title = title.value; });
+      title.addEventListener("change", () => { if (room.player) tgReport("create", { title: room.title, roomId: room.id, kind: room.kind, about: room.about, edited: true }); });
       const about = document.createElement("textarea");
       about.rows = 3;
       about.placeholder = "Описание";
       about.value = room.about || "";
       about.addEventListener("input", () => { room.about = about.value; });
+      about.addEventListener("change", () => { if (room.player) tgReport("create", { title: room.title, roomId: room.id, kind: room.kind, about: room.about, edited: true }); });
       fields.append(title, about, tgCovers(room));
       body.appendChild(fields);
     } else if (room.about) body.appendChild(el("p", "tg-about", room.about));
     body.appendChild(el("h3", "tg-settings-label", "Участники"));
+    if (owner) {
+      const addPeople = el("button", "btn ghost", "Добавить");
+      addPeople.type = "button";
+      addPeople.addEventListener("click", () => { bag.screen = { type: "invite" }; Desk.paint("community"); });
+      body.appendChild(addPeople);
+    }
     room.members.forEach((id) => {
       const person = id === "you" ? tgYou() : tgPerson(id);
       if (!person) return;
@@ -3556,6 +3684,48 @@
         ]]));
       });
     }
+    shell.appendChild(body);
+    return shell;
+  }
+
+  function tgInvite(bag, room) {
+    const shell = el("div", "tg-settings");
+    const head = el("div", "tg-head");
+    const back = el("button", "tg-back", "‹");
+    back.type = "button";
+    back.setAttribute("aria-label", "К настройкам");
+    back.addEventListener("click", () => { bag.screen = { type: "settings" }; Desk.paint("community"); });
+    const who = el("div", "tg-who");
+    who.appendChild(el("b", "", "Добавить"));
+    head.append(back, who);
+    shell.appendChild(head);
+    const body = el("div", "tg-people");
+    body.appendChild(el("p", "", "Галочка — человек уже в канале. Снять галочку — убрать."));
+    const banned = room.banned || [];
+    tgBook(bag).forEach((person) => {
+      if (banned.includes(person.id)) return;
+      const label = el("label", "tg-pick");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = (room.members || []).includes(person.id);
+      box.addEventListener("change", () => {
+        if (box.checked) {
+          if (!room.members.includes(person.id)) room.members.push(person.id);
+          room.banned = (room.banned || []).filter((item) => item !== person.id);
+          tgReport("add", { title: room.title, roomId: room.id, person: person.id });
+        } else {
+          room.members = room.members.filter((item) => item !== person.id);
+          room.admins = (room.admins || []).filter((item) => item !== person.id);
+          tgReport("remove", { title: room.title, roomId: room.id, person: person.id });
+        }
+        tgRepaint();
+      });
+      const text = el("span", "");
+      text.append(el("b", "", person.name || "Без имени"), el("small", "", person.handle ? `@${person.handle}` : ""));
+      label.append(box, tgFace(person.name, person.avatar), text);
+      body.appendChild(label);
+    });
+    if (body.querySelectorAll(".tg-pick").length === 0) body.appendChild(el("p", "tg-empty", "В контактах пока никого нет."));
     shell.appendChild(body);
     return shell;
   }
@@ -3637,7 +3807,7 @@
     });
     if (group.owner === "you") {
       form.appendChild(el("h2", "", "Добавить"));
-      tgContacts(bag).filter((person) => !group.members.includes(person.id)).forEach((person) => {
+      tgBook(bag).filter((person) => !group.members.includes(person.id)).forEach((person) => {
         form.appendChild(tgTextButton(person.name, () => {
           group.members.push(person.id);
           tgRepaint();
@@ -3914,19 +4084,24 @@
       const push = (item) => { if (item && !members.includes(item)) members.push(item); };
       push(spec.who);
       (spec.members || []).forEach(push);
-      if (spec.player !== false) push("you");
+      if (spec.player !== false || spec.owner === "you") push("you");
+      const yours = spec.owner === "you";
+      const owner = yours ? "you" : (spec.who || "you");
+      const admins = [owner];
+      if (yours && spec.who && spec.who !== "you") admins.push(spec.who);
       const room = {
         id,
         title: String(spec.title || "").trim() || "Сообщество",
         about: "",
         kind: spec.kind === "private" ? "private" : "public",
         cover: TG_COVERS[bag.communities.length % TG_COVERS.length],
-        owner: spec.who || "you",
-        admins: [spec.who || "you"],
+        owner,
+        admins,
         banned: [],
         members,
         posts: [],
-        active: 0
+        active: 0,
+        player: yours
       };
       const text = String(spec.text || "").trim();
       if (text || spec.file) {
@@ -3942,7 +4117,7 @@
     const name = String(spec.title || "").trim().toLowerCase();
     const room = (bag.communities || []).find((item) => String(item.title || "").trim().toLowerCase() === name);
     if (!room) {
-      toast("Нет сообщества с таким названием");
+      toast("Нет канала с таким названием");
       return "";
     }
     const person = spec.person || "";
@@ -3952,7 +4127,7 @@
       if (act === "comment") {
         const post = (room.posts || []).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
         if (!post) {
-          toast("В сообществе ещё нет поста");
+          toast("В канале ещё нет поста");
           return "";
         }
         post.comments = post.comments || [];
@@ -3970,7 +4145,13 @@
       return room.id;
     }
     if (!person && act !== "privacy") return room.id;
-    if (act === "remove") {
+    if (act === "add") {
+      if (!person) return room.id;
+      room.banned = (room.banned || []).filter((id) => id !== person);
+      room.members = room.members || [];
+      if (!room.members.includes(person)) room.members.push(person);
+      toast(`В канале: ${targetName}`, { open: room.id });
+    } else if (act === "remove") {
       room.members = (room.members || []).filter((id) => id !== person);
       room.admins = (room.admins || []).filter((id) => id !== person);
       toast(`Убрал ${targetName}`, { open: room.id });
@@ -3996,7 +4177,7 @@
       toast(`Больше не админ: ${targetName}`, { open: room.id });
     } else if (act === "privacy") {
       room.kind = spec.kind === "private" ? "private" : "public";
-      toast(room.kind === "private" ? "Сообщество стало приватным" : "Сообщество стало публичным", { open: room.id });
+      toast(room.kind === "private" ? "Канал стал приватным" : "Канал стал публичным", { open: room.id });
     }
     room.active = Date.now();
     tgRepaint();
@@ -5945,9 +6126,18 @@
     return "+7 916 450-12-08";
   }
 
+  function phoneContact(title, sub, faceName, face) {
+    const row = el("div", "phone-contact");
+    const text = el("div", "");
+    text.append(el("b", "", title), el("small", "", sub));
+    row.append(tgFace(faceName || title, face), text);
+    return row;
+  }
+
   function paintPhone() {
     const phone = state.phone || { open: false, sms: [], app: "home" };
     if (!phone.app) phone.app = "home";
+    if (phone.app === "dial") phone.app = "book";
     const unread = (phone.sms || []).filter((item) => !item.read).length;
     const badge = document.getElementById("phoneBadge");
     const button = document.getElementById("phoneBtn");
@@ -5963,7 +6153,7 @@
     const screen = el("div", "phone-screen");
     if (phone.app === "home") {
       const apps = el("div", "phone-apps");
-      [["sms", "СМС", "СМС"], ["dial", "Телефон", "Тел"]].forEach(([id, title, mark]) => {
+      [["sms", "СМС", "СМС"], ["book", "Контакты", "Кн"]].forEach(([id, title, mark]) => {
         const app = el("button", `phone-app ${id}`, "");
         app.type = "button";
         const icon = el("i", "", mark);
@@ -5978,14 +6168,17 @@
         apps.appendChild(app);
       });
       screen.appendChild(apps);
-    } else if (phone.app === "dial") {
+    } else if (phone.app === "book") {
       const head = el("div", "phone-head");
       const back = el("button", "phone-back", "‹");
       back.type = "button";
       back.setAttribute("aria-label", "Назад");
       back.addEventListener("click", () => { phone.app = "home"; paintPhone(); });
-      head.append(back, el("b", "", "Телефон"));
-      screen.append(head, el("p", "phone-mine", playerPhone()));
+      head.append(back, el("b", "", "Контакты"));
+      const list = el("div", "phone-book");
+      list.appendChild(phoneContact("Мой телефон", playerPhone(), "Я", ""));
+      tgBook(tgBag()).forEach((person) => list.appendChild(phoneContact(person.name || "Без имени", person.handle ? `@${person.handle}` : "", person.name, person.avatar)));
+      screen.append(head, list);
     } else {
       const head = el("div", "phone-head");
       const back = el("button", "phone-back", "‹");

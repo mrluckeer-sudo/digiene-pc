@@ -24,6 +24,26 @@ button, input, textarea { font: inherit; color: inherit; }
   background: #132033 url("../assets/wallpaper.png") center / cover no-repeat;
   user-select: none;
 }
+#desk.wall-office { background: #132033 url("../assets/wallpaper.png") center / cover no-repeat; }
+#desk.wall-night { background: #0e1726; }
+#desk.wall-morning { background: #d5e3ee; }
+#desk.wall-warm { background: #eadcc8; }
+#desk.wall-ink { background: #1b2a4a; }
+#desk.wall-light .dicon { color: #1b2a4a; }
+#desk.wall-light .dicon .label { text-shadow: none; }
+#scalePops { position: absolute; z-index: 30; right: 22px; bottom: calc(176px + min(520px, 100vh - 210px)); display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+.scale-pop { padding: 8px 12px; border-radius: 999px; color: white; font-size: 14px; font-weight: 700; box-shadow: 0 8px 18px rgba(8, 16, 28, .28); }
+.scale-pop.up { background: #1f6b45; }
+.scale-pop.down { background: #8a3030; }
+button.brand { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0; }
+.wall-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.wall-pick { width: 108px; height: 72px; border: 0; border-radius: 12px; padding: 8px; color: white; font-weight: 700; text-align: left; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
+.wall-pick.on { box-shadow: inset 0 0 0 3px #1b2a4a; }
+.wall-pick.wall-office { background: #132033 url("../assets/wallpaper.png") center / cover no-repeat; }
+.wall-pick.wall-night { background: #0e1726; }
+.wall-pick.wall-morning { background: #d5e3ee; color: #1b2a4a; }
+.wall-pick.wall-warm { background: #eadcc8; color: #1b2a4a; }
+.wall-pick.wall-ink { background: #1b2a4a; }
 
 #icons {
   position: absolute;
@@ -488,12 +508,20 @@ button, input, textarea { font: inherit; color: inherit; }
 .phone-app { display: grid; justify-items: center; gap: 8px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
 .phone-app i { position: relative; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 16px; color: white; font-style: normal; font-weight: 700; font-size: 13px; }
 .phone-app.sms i { background: #34a853; }
-.phone-app.dial i { background: #2aabee; }
+.phone-app.book i { background: #f2c14e; color: #1b2a4a; }
 .phone-app i b { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #e24b4b; font-size: 11px; line-height: 18px; }
 .phone-mine { margin: 8px 16px 0; font-size: 22px; font-weight: 700; user-select: text; }
 .sms, .sms *, .tg-bubble, .tg-bubble *, .tg-handle, .phone-mine, .bubble, .bubble * { user-select: text; -webkit-user-select: text; }
 .phone-sms { overflow: auto; display: grid; align-content: start; gap: 8px; padding: 8px 12px 16px; }
 .phone-sms > p { margin: 0; color: #6d7890; font-size: 14px; }
+.phone-book { overflow: auto; min-height: 0; }
+.phone-contact { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.phone-contact .tg-ava { width: 36px; height: 36px; font-size: 14px; }
+.phone-contact div { min-width: 0; }
+.phone-contact b, .phone-contact small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.phone-contact b { font-size: 14px; }
+.phone-contact small { color: #8b97a8; font-size: 12px; font-weight: 500; margin-top: 1px; }
+.phone-contact, .phone-contact * { user-select: text; -webkit-user-select: text; }
 .sms { display: grid; gap: 4px; padding: 10px 12px; border-radius: 16px; background: white; }
 .sms p { margin: 0; color: #1b2a4a; white-space: pre-wrap; }
 .sms small { color: #6d7890; }
@@ -1328,8 +1356,8 @@ button, input, textarea { font: inherit; color: inherit; }
 .tg-settings-page label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
 .tg-choice { display: flex; flex-wrap: wrap; gap: 8px; }
 .tg-choice .btn { margin: 0; }
-.tg-tabs { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid #e4e8ee; flex: none; margin-top: auto; }
-.tg-tabs button { height: 44px; border: 0; background: white; color: #6d7890; font: inherit; font-weight: 700; cursor: pointer; }
+.tg-tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; border-top: 1px solid #e4e8ee; flex: none; margin-top: auto; }
+.tg-tabs button { height: 44px; border: 0; background: white; color: #6d7890; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .tg-tabs button.on { color: #1b2a4a; box-shadow: inset 0 -2px 0 #2aabee; }
 .tg-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid #e4e8ee; background: white; }
 .tg-side-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 8px; }
@@ -1346,6 +1374,12 @@ button, input, textarea { font: inherit; color: inherit; }
 .tg-row-text { min-width: 0; flex: 1; }
 .tg-row-text b, .tg-row-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tg-row-text small { color: #7d8b99; font-weight: 500; margin-top: 2px; }
+.tg-contact { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.tg-contact .tg-ava { width: 40px; height: 40px; }
+.tg-contact-text { min-width: 0; flex: 1; }
+.tg-contact-text b, .tg-contact-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-contact-text small { color: #8b97a8; font-weight: 500; margin-top: 2px; }
+.tg-write { flex: none; border: 0; background: #e8f6fd; color: #1b6f78; border-radius: 999px; padding: 6px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .tg-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #e7eef2; }
 .tg-account { min-width: 0; min-height: 0; overflow: auto; background: #f4f6f8; display: flex; flex-direction: column; align-items: center; padding: 36px 24px 40px; }
 .tg-account-hero { display: grid; justify-items: center; gap: 4px; text-align: center; margin-bottom: 22px; }
@@ -1358,6 +1392,16 @@ button, input, textarea { font: inherit; color: inherit; }
 .tg-account-form .btn { width: 100%; margin: 0; }
 .tg-account-form .tg-choice { justify-content: space-between; }
 .tg-account-form .tg-choice .btn { width: auto; }
+.tg-privacy { display: grid; gap: 6px; }
+.tg-privacy > span { font-size: 13px; font-weight: 700; }
+.tg-privacy div { display: flex; flex-wrap: wrap; gap: 6px; }
+.tg-privacy button { height: 32px; border: 0; border-radius: 999px; padding: 0 10px; background: #efeae1; color: #1b2a4a; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.tg-privacy button.on { background: #1b2a4a; color: white; }
+.tg-privacy-preview { color: #5d6b7a; font-size: 13px; }
+.tg-privacy-preview p { margin: 0 0 4px; }
+.desk-note { position: absolute; z-index: 2; top: 28px; right: 300px; width: 180px; padding: 18px 16px 16px; background: #f3e3a1; color: #2c2618; box-shadow: 0 10px 24px rgba(20, 16, 8, .16); transform: rotate(2.5deg); }
+.desk-note b { display: block; margin-bottom: 8px; font-size: 13px; }
+.desk-note span { font-size: 18px; font-weight: 700; user-select: text; }
 .tg-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tg-head { display: flex; gap: 10px; align-items: center; padding: 10px 16px; background: white; border-bottom: 1px solid #e4e8ee; }
 .tg-head-side { margin-left: auto; flex: none; }
@@ -1455,6 +1499,12 @@ button, input, textarea { font: inherit; color: inherit; }
 .tg-member, .tg-picks label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .tg-members button { border: 0; background: #f1f3f5; border-radius: 999px; padding: 4px 8px; cursor: pointer; color: #3d4d6a; }
 .tg-form .tg-ava { width: 72px; height: 72px; }
+.tg-pick { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.tg-pick input { width: auto; flex: none; }
+.tg-pick .tg-ava { width: 36px; height: 36px; font-size: 14px; }
+.tg-pick span { min-width: 0; }
+.tg-pick b, .tg-pick small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-pick small { color: #8b97a8; font-weight: 500; margin-top: 1px; }
 .tg-covers button img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .tg-post { cursor: default; }
 .tg-log:not(.tg-thread) .tg-post p { cursor: pointer; }
