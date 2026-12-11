@@ -419,6 +419,7 @@
       deliver(node);
       addJournalTasks(node);
     }
+    if (node && node.kind === "scene" && node.type === "community") releaseScenePost(node);
     if (node && (node.kind === "action" || node.kind === "scene")) creditTasks(node, pin || "");
     if (node && (node.kind === "action" || node.kind === "scene")) applyScaleEffects(node, pin || "");
     releaseScenes();
@@ -510,6 +511,7 @@
     const scales = state.stage && Array.isArray(state.stage.scales) ? state.stage.scales : [];
     if (!scales.length) now.appendChild(el("p", "", "В окружении нет шкал. Их добавляют на странице окружения, новый прогон подхватит старт."));
     else scales.forEach((scale) => now.appendChild(el("p", "", `${scale.name || "Шкала"}: ${Number(scale.value) || 0}`)));
+    lifeDebugLines().forEach((line) => now.appendChild(el("p", "", line)));
     log.replaceChildren();
     const history = state.stage && Array.isArray(state.stage.scaleLog) ? state.stage.scaleLog : [];
     if (!history.length) {
@@ -553,7 +555,7 @@
       moved = false;
       guard += 1;
       nodes.forEach((node) => {
-        if (fired[node.id] != null || node.kind === "action") return;
+        if (fired[node.id] != null || node.kind === "action" || node.kind === "life") return;
         if (node.kind === "scene") {
           const bag = state.stage && state.stage.scenes && state.stage.scenes[node.id];
           const wasOpen = !!(bag && bag.opened);
@@ -893,14 +895,19 @@
     const attached = attachedFiles(node.files);
     const text = `${fill(node.text)}${attached.names.length ? `\n\nВложения: ${attached.names.join(", ")}` : ""}`.trim();
     if (!window.Workplace || !Workplace.communitySay) return null;
-    const postId = Workplace.communitySay({
+    const bag = node.kind === "scene" ? sceneState(node) : null;
+    const postId = bag && node.room ? (bag.communityPost || "") : "";
+    if (node.kind === "scene" && node.room && !postId) return null;
+    const said = Workplace.communitySay({
       who: node.from,
       name: from.name,
       text: text || "Сообщение",
       room: node.room || node.from,
+      postId,
+      commentOnly: !!(node.kind === "scene" && node.room),
       file: communityFile(attached)
     });
-    return postId ? { id: postId } : null;
+    return said ? { id: said } : null;
   }
 
   function communityFile(attached) {
@@ -915,7 +922,8 @@
     nodes.forEach((node) => {
       if (node.kind !== "scene" || node.type !== "community" || boundLost(node)) return;
       const bag = sceneState(node);
-      if (!bag.opened || !sceneHit(node, "community", id)) return;
+      if (!bag.opened || bag.waitPost || !sceneHit(node, "community", id)) return;
+      if (node.room && bag.communityPost && postId && postId !== bag.communityPost) return;
       hit = true;
     });
     if (!hit) return false;
@@ -1086,6 +1094,8 @@
       state.stage.scaleLog = [];
       state.playReady = true;
       persist();
+    } else if (!(state.tg && state.tg.auth && state.tg.auth.left)) {
+      state.stage.communityIn = levelSettings().communityStart === true;
     }
     applyChannels();
     applyCommunity();
@@ -1095,237 +1105,309 @@
     return levelSettings().playerChannels !== false;
   }
 
-  function channelLife() {
-    const life = levelSettings().channelLife;
-    if (!life || life.on !== true) return null;
-    const step = Number(life.joinStep) || 3;
-    return {
-      scale: String(life.scale || ""),
-      postAbout: String(life.postAbout || "").trim(),
-      postDelta: Number(life.postDelta) || 0,
-      repeatAbout: String(life.repeatAbout || "").trim(),
-      repeatDelta: Number(life.repeatDelta) || 0,
-      missDelta: Number(life.missDelta) || 0,
-      replyAbout: String(life.replyAbout || "").trim(),
-      replyDelta: Number(life.replyDelta) || 0,
-      harshAbout: String(life.harshAbout || "").trim(),
-      harshDelta: Number(life.harshDelta) || 0,
-      ignoreSeconds: Math.max(0, Number(life.ignoreSeconds) || 0),
-      ignoreDelta: Number(life.ignoreDelta) || 0,
-      windowSeconds: Math.max(0, Number(life.windowSeconds) || 0),
-      paceDelta: Number(life.paceDelta) || 0,
-      rareDelta: Number(life.rareDelta) || 0,
-      quietBelow: Number(life.quietBelow) || 0,
-      talkAbove: Number(life.talkAbove) || 0,
-      joinAt: Number(life.joinAt) || 0,
-      joinStep: step > 0 ? step : 3,
-      leaveBelow: Number(life.leaveBelow) || 0
-    };
+  function lifeCards() {
+    return nodes.filter((node) => node && node.kind === "life");
+  }
+
+  function communityRooms() {
+    return state.tg && Array.isArray(state.tg.communities) ? state.tg.communities : [];
+  }
+
+  function roomById(id) {
+    return communityRooms().find((room) => room && room.id === id) || null;
+  }
+
+  function lifeCardFor(room) {
+    if (!room) return null;
+    const cards = lifeCards();
+    const named = cards.find((card) => card.channel && card.channel !== "player" && card.channel === room.id);
+    if (named) return named;
+    if (room.player) return cards.find((card) => !card.channel || card.channel === "player") || null;
+    return null;
   }
 
   function lifeBag() {
     if (!state.stage) state.stage = {};
-    if (!state.stage.life) state.stage.life = { goodAt: [], ignores: {}, joined: [], tone: "" };
-    const bag = state.stage.life;
-    if (!Array.isArray(bag.goodAt)) bag.goodAt = [];
-    if (!bag.ignores) bag.ignores = {};
-    if (!Array.isArray(bag.joined)) bag.joined = [];
-    return bag;
+    if (!state.stage.life || !state.stage.life.channels) state.stage.life = { channels: {} };
+    return state.stage.life;
   }
 
-  function playerRoom(roomId) {
-    const rooms = state.tg && Array.isArray(state.tg.communities) ? state.tg.communities : [];
-    if (roomId) return rooms.find((room) => room && room.id === roomId && room.player) || null;
-    return rooms.find((room) => room && room.player) || null;
+  function lifeNum(value, fallback) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : fallback;
   }
 
-  function lifeName(id) {
-    if (id === "you") return "Игрок";
-    const roster = state.tg && Array.isArray(state.tg.roster) ? state.tg.roster : [];
-    const found = roster.find((person) => person.id === id);
-    return found && found.name ? found.name : "Участник";
-  }
-
-  function scaleValue(id) {
-    const scales = state.stage && Array.isArray(state.stage.scales) ? state.stage.scales : [];
-    const scale = scales.find((item) => item.id === id);
-    return scale ? Number(scale.value) || 0 : 0;
-  }
-
-  function shiftScale(id, delta, why) {
-    const amount = Number(delta) || 0;
-    if (!id || !amount || !state.stage || !Array.isArray(state.stage.scales)) return;
-    const scale = state.stage.scales.find((item) => item.id === id);
-    if (!scale) return;
-    if (!Array.isArray(state.stage.scaleLog)) state.stage.scaleLog = [];
-    const before = Number(scale.value) || 0;
-    scale.value = before + amount;
-    state.stage.scaleLog.push({
-      at: clock.now,
-      name: scale.name || "Шкала",
-      delta: amount,
-      before,
-      after: scale.value,
-      why: why || "Жизнь канала"
-    });
-    persist();
-    flashScale(scale.name, amount);
-    if (window.NordScaleDebug) NordScaleDebug.refresh();
-    breatheChannel();
-  }
-
-  function breatheChannel() {
-    const life = channelLife();
-    const room = playerRoom();
-    if (!life || !room) return;
+  function lifeState(card, room) {
     const bag = lifeBag();
-    const roster = (state.tg && Array.isArray(state.tg.roster) ? state.tg.roster : []).filter((person) => person && person.audience);
-    room.members = room.members || [];
-    if (scaleValue(life.scale) < life.leaveBelow) {
-      bag.joined.forEach((id) => {
-        room.members = room.members.filter((item) => item !== id);
-        room.admins = (room.admins || []).filter((item) => item !== id);
-      });
-      bag.joined = [];
+    let row = bag.channels[card.id];
+    if (!row) {
+      row = bag.channels[card.id] = {
+        level: lifeNum(card.startLevel, 0),
+        pool: 0,
+        goodAt: [],
+        ignores: {},
+        rareMarked: false,
+        tone: ""
+      };
+      room.subscribers = Math.max(0, Math.round(lifeNum(card.startSubs, 0)));
       persist();
-      return;
     }
-    if (scaleValue(life.scale) < life.joinAt) return;
-    const slots = 1 + Math.floor((scaleValue(life.scale) - life.joinAt) / life.joinStep);
-    bag.joined = bag.joined.filter((id) => room.members.includes(id));
-    while (bag.joined.length < slots) {
-      const next = roster.find((person) => person.id !== "you" && !room.members.includes(person.id));
-      if (!next) break;
-      room.members.push(next.id);
-      bag.joined.push(next.id);
-    }
+    if (!Array.isArray(row.goodAt)) row.goodAt = [];
+    if (!row.ignores) row.ignores = {};
+    if (!Number.isFinite(Number(row.level))) row.level = 0;
+    if (!Number.isFinite(Number(room.subscribers))) room.subscribers = Math.max(0, Math.round(lifeNum(card.startSubs, 0)));
+    return row;
+  }
+
+  function shiftLevel(card, room, delta) {
+    const amount = Number(delta) || 0;
+    if (!card || !room || !amount) return;
+    const row = lifeState(card, room);
+    row.level = (Number(row.level) || 0) + amount;
+    persist();
+    if (window.NordScaleDebug) NordScaleDebug.refresh();
+  }
+
+  function lifePercent(value) {
+    return Math.min(100, Math.max(0, lifeNum(value, 0))) / 100;
+  }
+
+  function applyLifeScales(bucket, why) {
+    (bucket && Array.isArray(bucket.scales) ? bucket.scales : []).forEach((effect) => {
+      if (effect) shiftScale(effect.scale, effect.delta, why);
+    });
+  }
+
+  function stampReach(card, room, post, sharePercent) {
+    if (!post) return;
+    const subs = Math.max(0, Math.round(lifeNum(room.subscribers, 0)));
+    const commenters = new Set((post.comments || []).map((item) => item && item.who).filter(Boolean)).size;
+    const views = Math.max(commenters, Math.round(subs * lifePercent(card.viewShare)));
+    const shares = Math.round(views * lifePercent(sharePercent));
+    if (!post.reachAt) post.reachAt = Date.now();
+    post.reachGoal = { views, shares };
+    if (typeof post.views !== "number") post.views = Math.min(views, commenters);
+    if (typeof post.shares !== "number") post.shares = 0;
+    if (post.views > views) post.views = views;
+    if (post.shares > shares) post.shares = shares;
     persist();
   }
 
-  function channelDigest() {
-    const life = channelLife();
-    const room = playerRoom();
-    if (!life || !room) return "";
-    const posts = (room.posts || []).slice(-4);
-    if (!posts.length) return "В канале игрока пока нет постов.";
-    const lines = posts.map((post) => {
-      const comments = (post.comments || []).slice(-3).map((item) => `${lifeName(item.who)}: ${String(item.text || "").trim() || "без текста"}`);
-      const body = String(post.text || "").trim() || "без текста";
-      return comments.length ? `Пост: ${body}. Комментарии: ${comments.join(" | ")}.` : `Пост: ${body}.`;
+  function lifeBucket(card, group, id) {
+    if (!id) return null;
+    const key = group + id.charAt(0).toUpperCase() + id.slice(1);
+    return card[key] && typeof card[key] === "object" ? card[key] : null;
+  }
+
+  function channelBrief(room) {
+    const title = String(room && room.title || "").trim() || "без названия";
+    const about = String(room && room.about || "").trim();
+    return `Канал «${title}». Описание: ${about || "нет"}.`;
+  }
+
+  function lifeOptions(card, group) {
+    return ["good", "neutral", "bad"].map((id) => {
+      const bucket = lifeBucket(card, group, id);
+      const about = bucket ? String(bucket.about || "").trim() : "";
+      return about ? { id, about } : null;
+    }).filter(Boolean);
+  }
+
+  function lifeWords(text) {
+    return String(text || "").toLowerCase().replace(/ё/g, "е").split(/[^a-zа-я0-9]+/i).filter((word) => word.length > 3);
+  }
+
+  function lifeRepeats(text, prior) {
+    const words = lifeWords(text);
+    if (words.length < 8) return false;
+    const mine = new Set(words);
+    return prior.some((old) => {
+      const other = lifeWords(old);
+      if (other.length < 8) return false;
+      let shared = 0;
+      other.forEach((word) => { if (mine.has(word)) shared += 1; });
+      const base = Math.min(mine.size, new Set(other).size);
+      return base > 0 && shared / base >= 0.65;
     });
-    const tone = lifeBag().tone;
-    return ["Участники видят канал игрока.", lines.join(" "), tone ? `Последний ответ игрока в обсуждении: ${tone}.` : ""].filter(Boolean).join(" ");
-  }
-
-  function channelAside() {
-    const life = channelLife();
-    const room = playerRoom();
-    if (!life || !room) return "";
-    const value = scaleValue(life.scale);
-    const mood = value < life.quietBelow
-      ? "Сейчас каналу мало отклика: не ставь реакцию и не пиши, если тебя не спросили и не отметили."
-      : value >= life.talkAbove
-        ? "Каналу живо: можно ответить, реакцию ставь чуть смелее, чем обычно."
-        : "";
-    return [channelDigest(), mood].filter(Boolean).join(" ");
-  }
-
-  function channelCrowd(room) {
-    const life = channelLife();
-    if (!life || !room || !room.player) return null;
-    const value = scaleValue(life.scale);
-    if (value < life.quietBelow) return { speakers: 0, thread: 0, quiet: true };
-    if (value >= life.talkAbove) return { speakers: 3, thread: 2, quiet: false };
-    return { speakers: 1, thread: 1, quiet: false };
-  }
-
-  function lifePick(text, options) {
-    const ready = options.filter((item) => item.about);
-    if (!ready.length || !String(text || "").trim()) return Promise.resolve("");
-    if (!window.NordAI || !NordAI.enabled()) return Promise.resolve("");
-    return NordAI.classify({ subject: "", text, options: ready }).then((result) => (result && result.decided ? result.id : ""));
   }
 
   function scoreChannelPost(info) {
-    const life = channelLife();
-    const room = playerRoom(info && info.roomId);
-    if (!life || !room) return;
-    const text = String(info.text || "").trim();
-    if (!text) return;
-    const prior = (room.posts || []).slice(0, -1).slice(-6).map((post) => String(post.text || "").trim()).filter(Boolean);
-    const packed = `Новый пост:\n${text}\n\nУже опубликованные посты:\n${prior.join("\n---\n") || "нет"}`;
-    const options = [];
-    if (life.postAbout) options.push({ id: "good", about: life.postAbout });
-    if (life.repeatAbout) options.push({ id: "repeat", about: life.repeatAbout });
-    if (life.postAbout) options.push({ id: "miss", about: "Пост не подходит под критерий хорошего и не является повтором уже опубликованных." });
-    lifePick(packed, options).then((id) => {
-      if (!channelLife() || !playerRoom(room.id)) return;
-      const bag = lifeBag();
+    const room = roomById(info && info.roomId);
+    const card = lifeCardFor(room);
+    const posts = (room && room.posts) || [];
+    const post = (info && info.postId && posts.find((item) => item.id === info.postId)) || posts[posts.length - 1];
+    if (!card || !room || !post || post.scored) return;
+    post.scored = true;
+    const text = String((info && info.text) || post.text || "").trim();
+    lifeState(card, room);
+    if (typeof post.views !== "number") stampReach(card, room, post, 0);
+    const prior = posts.filter((item) => item !== post).slice(-4).map((item) => String(item.text || "").trim()).filter(Boolean);
+    const packed = `${channelBrief(room)}\n\nНовый пост:\n${text}`;
+    const options = lifeOptions(card, "post").map((item) => ({ id: item.id, about: item.about }));
+    const repeatAbout = String(card.repeatAbout || "").trim();
+    if (repeatAbout && lifeRepeats(text, prior)) {
+      const sample = prior.map((item) => item.slice(0, 80)).join(" / ");
+      options.push({ id: "repeat", about: `Почти тот же текст, что уже был, а не просто та же тема. Уже было: ${sample}. ${repeatAbout}` });
+    }
+    const finish = (id) => {
+      if (!lifeCardFor(room)) return;
+      const row = lifeState(card, room);
       if (id === "repeat") {
-        shiftScale(life.scale, life.repeatDelta, "Жизнь канала · повтор поста");
+        const bucket = card.repeat || {};
+        applyLifeScales(bucket, "Жизнь канала · повтор поста");
+        shiftLevel(card, room, bucket.level);
+        stampReach(card, room, post, bucket.share);
         return;
       }
-      if (id === "miss") {
-        shiftScale(life.scale, life.missDelta, "Жизнь канала · пост не подошёл");
+      const bucket = lifeBucket(card, "post", id);
+      if (bucket) {
+        const name = id === "good" ? "хороший" : id === "bad" ? "негативный" : "нейтральный";
+        applyLifeScales(bucket, `Жизнь канала · пост · ${name}`);
+        shiftLevel(card, room, bucket.level);
+        if (id === "good") {
+          const windowSeconds = Math.max(0, lifeNum(card.windowSeconds, 0));
+          const recent = windowSeconds && row.goodAt.some((at) => clock.now - at <= windowSeconds);
+          row.goodAt.push(clock.now);
+          row.rareMarked = false;
+          if (recent) shiftLevel(card, room, card.paceLevel);
+        }
+        stampReach(card, room, post, bucket.share);
         return;
       }
-      if (id === "good" || !life.postAbout) {
-        const recent = life.windowSeconds && bag.goodAt.some((at) => clock.now - at <= life.windowSeconds);
-        bag.goodAt.push(clock.now);
-        bag.rareMarked = false;
-        shiftScale(life.scale, life.postDelta + (recent ? life.paceDelta : 0), recent ? "Жизнь канала · хороший пост вслед за другим" : "Жизнь канала · хороший пост");
-      }
-    });
+      stampReach(card, room, post, 0);
+    };
+    if (!text || !options.length || !window.NordAI || !NordAI.enabled()) {
+      finish("");
+      return;
+    }
+    NordAI.classify({ subject: room.title || "", text: packed, options }).then((result) => finish(result && result.decided ? result.id : ""));
   }
 
   function scoreChannelReply(info) {
-    const life = channelLife();
-    const room = playerRoom(info && info.roomId);
-    if (!life || !room) return;
-    const answering = !!(info && (info.reply || info.others));
-    if (!answering) return;
-    const text = String(info.text || "").trim();
-    if (!text || (!life.replyAbout && !life.harshAbout)) return;
-    const options = [];
-    if (life.replyAbout) options.push({ id: "kind", about: life.replyAbout });
-    if (life.harshAbout) options.push({ id: "harsh", about: life.harshAbout });
-    lifePick(text, options).then((id) => {
-      if (!channelLife()) return;
-      const bag = lifeBag();
-      if (id === "harsh") {
-        bag.tone = "жёсткий";
-        shiftScale(life.scale, life.harshDelta, "Жизнь канала · жёсткий ответ");
-      } else if (id === "kind") {
-        bag.tone = "доброжелательный";
-        shiftScale(life.scale, life.replyDelta, "Жизнь канала · доброжелательный ответ");
-      }
+    const room = roomById(info && info.roomId);
+    const card = lifeCardFor(room);
+    if (!card || !room) return;
+    const text = String(info && info.text || "").trim();
+    const options = lifeOptions(card, "comment");
+    if (!text || !options.length || !window.NordAI || !NordAI.enabled()) return;
+    const packed = `${channelBrief(room)}\n\nКомментарий игрока:\n${text}`;
+    NordAI.classify({ subject: "", text: packed, options }).then((result) => {
+      if (!lifeCardFor(room)) return;
+      const id = result && result.decided ? result.id : "";
+      const bucket = lifeBucket(card, "comment", id);
+      if (!bucket) return;
+      const row = lifeState(card, room);
+      row.tone = id === "good" ? "доброжелательный" : id === "bad" ? "жёсткий" : "нейтральный";
+      applyLifeScales(bucket, `Жизнь канала · комментарий · ${row.tone}`);
+      shiftLevel(card, room, bucket.level);
     });
   }
 
   function tickChannelLife() {
-    const life = channelLife();
-    const room = playerRoom();
-    if (!life || !room || !life.ignoreSeconds) return;
-    const bag = lifeBag();
-    (room.posts || []).forEach((post) => {
-      (post.comments || []).forEach((comment) => {
-        if (!comment || comment.who === "you" || bag.ignores[comment.id]) return;
-        const later = (post.comments || []).some((item) => item.who === "you" && (item.ts || 0) >= (comment.ts || 0));
-        if (later) {
-          bag.ignores[comment.id] = true;
-          return;
+    const rooms = communityRooms();
+    if (!rooms.length || !lifeCards().length) return;
+    let changed = false;
+    rooms.forEach((room) => {
+      const card = lifeCardFor(room);
+      if (!card) return;
+      const row = lifeState(card, room);
+      const perLevel = lifeNum(card.perLevel, 0);
+      row.pool = (Number(row.pool) || 0) + (row.level * perLevel) / 60;
+      let subs = Math.max(0, Math.round(lifeNum(room.subscribers, 0)));
+      const before = subs;
+      while (row.pool >= 1) {
+        row.pool -= 1;
+        subs += 1;
+        changed = true;
+      }
+      while (row.pool <= -1 && subs > 0) {
+        row.pool += 1;
+        subs -= 1;
+        changed = true;
+      }
+      room.subscribers = subs;
+      if (subs > before && window.Workplace && Workplace.arriveSubscribers) Workplace.arriveSubscribers(room, subs - before);
+      if (subs < before && window.Workplace && Workplace.leaveSubscribers) Workplace.leaveSubscribers(room, before - subs);
+      const ignoreSeconds = Math.max(0, lifeNum(card.ignoreSeconds, 0));
+      if (ignoreSeconds) {
+        (room.posts || []).forEach((post) => {
+          (post.comments || []).forEach((comment) => {
+            if (!comment || comment.who === "you" || row.ignores[comment.id]) return;
+            const later = (post.comments || []).some((item) => item.who === "you" && (item.ts || 0) >= (comment.ts || 0));
+            if (later) {
+              row.ignores[comment.id] = true;
+              return;
+            }
+            if (Date.now() - (comment.ts || Date.now()) < ignoreSeconds * 1000) return;
+            row.ignores[comment.id] = true;
+            row.tone = "проигнорировал комментарий";
+            shiftLevel(card, room, card.ignoreLevel);
+          });
+        });
+      }
+      const windowSeconds = Math.max(0, lifeNum(card.windowSeconds, 0));
+      if (windowSeconds && row.goodAt.length && !row.rareMarked) {
+        const last = row.goodAt[row.goodAt.length - 1];
+        if (clock.now - last > windowSeconds) {
+          row.rareMarked = true;
+          shiftLevel(card, room, card.rareLevel);
         }
-        if (Date.now() - (comment.ts || Date.now()) < life.ignoreSeconds * 1000) return;
-        bag.ignores[comment.id] = true;
-        bag.tone = "проигнорировал комментарий";
-        shiftScale(life.scale, life.ignoreDelta, "Жизнь канала · комментарий без ответа");
-      });
+      }
     });
-    if (!life.windowSeconds || !bag.goodAt.length || bag.rareMarked) return;
-    const last = bag.goodAt[bag.goodAt.length - 1];
-    if (clock.now - last <= life.windowSeconds) return;
-    bag.rareMarked = true;
-    shiftScale(life.scale, life.rareDelta, "Жизнь канала · хороших постов давно не было");
+    if (changed) {
+      persist();
+      if (window.NordScaleDebug) NordScaleDebug.refresh();
+    }
+  }
+
+  function channelDigest(roomId) {
+    const rooms = (roomId ? [roomById(roomId)] : communityRooms()).filter((room) => room && lifeCardFor(room));
+    if (!rooms.length) return "";
+    return rooms.slice(0, 3).map((room) => {
+      const card = lifeCardFor(room);
+      const posts = (room.posts || []).slice(-3);
+      const lines = posts.map((post) => {
+        const body = String(post.text || "").trim() || "без текста";
+        const reach = typeof post.views === "number" ? ` Просмотры: ${post.views}, пересылки: ${post.shares || 0}.` : "";
+        return `Пост: ${body}.${reach}`;
+      });
+      const tone = (lifeBag().channels[card.id] || {}).tone;
+      const subs = Math.max(0, Math.round(lifeNum(room.subscribers, 0)));
+      return [`Канал «${room.title || "Канал"}», подписчиков: ${subs}.`, lines.join(" "), tone ? `Последний комментарий игрока: ${tone}.` : ""].filter(Boolean).join(" ");
+    }).join(" ");
+  }
+
+  function channelAside(roomId) {
+    const room = roomId ? roomById(roomId) : null;
+    const card = lifeCardFor(room);
+    if (!card || !room) return channelDigest(roomId);
+    const row = lifeState(card, room);
+    const mood = row.level < lifeNum(card.quietBelow, 0)
+      ? "Сейчас каналу мало отклика: не ставь реакцию и не пиши, если тебя не спросили и не отметили."
+      : row.level >= lifeNum(card.talkAbove, 0)
+        ? "Каналу живо: можно ответить, реакцию ставь чуть смелее, чем обычно."
+        : "";
+    return [channelDigest(room.id), mood].filter(Boolean).join(" ");
+  }
+
+  function channelCrowd(room) {
+    const card = lifeCardFor(room);
+    if (!card || !room) return null;
+    const row = lifeState(card, room);
+    if (row.level < lifeNum(card.quietBelow, 0)) return { speakers: 0, thread: 0, quiet: true };
+    if (row.level >= lifeNum(card.talkAbove, 0)) return { speakers: 3, thread: 2, quiet: false };
+    return { speakers: 1, thread: 1, quiet: false };
+  }
+
+  function lifeDebugLines() {
+    return lifeCards().map((card) => {
+      const row = lifeBag().channels[card.id];
+      if (!row) return "";
+      const room = communityRooms().find((item) => lifeCardFor(item) === card);
+      const name = room && room.title ? room.title : (!card.channel || card.channel === "player" ? "Канал игрока" : "Канал");
+      const subs = room ? Math.max(0, Math.round(lifeNum(room.subscribers, 0))) : 0;
+      return `${name}: уровень ${Math.round(row.level * 100) / 100} · ${subs} подписчиков`;
+    }).filter(Boolean);
   }
 
   function applyCommunity() {
@@ -1339,6 +1421,7 @@
     const settings = levelSettings();
     if (!state.stage) state.stage = { portalIn: false, password: "", login: "", sessionsKilled: false };
     state.stage.portalIn = settings.portalStart === true;
+    state.stage.communityIn = settings.communityStart === true;
     if (!state.vpn) state.vpn = { code: "", on: false };
     if (settings.vpnCodeSet === true) {
       state.vpn.code = vpnCode();
@@ -1678,8 +1761,16 @@
     return all.find((item) => item.id === node.replyId) || all[0];
   }
 
+  function personBanned(roomId, personId) {
+    if (!roomId || !personId) return false;
+    const tg = Desk.state && Desk.state.tg;
+    const room = tg && (tg.communities || []).find((item) => item.id === roomId);
+    return !!(room && (room.banned || []).includes(personId));
+  }
+
   function speakerAwake(node, speaker) {
     if (!speaker) return false;
+    if (node.type === "community" && node.room && personBanned(node.room, speaker.person)) return false;
     if (fired[node.id] == null) return true;
     return !(speaker.quiet || []).includes(taken[node.id] || "");
   }
@@ -1735,7 +1826,8 @@
     }
     if (item.kind === "communityIn") {
       const auth = state.tg && state.tg.auth;
-      return !!(auth && auth.in) === (item.on !== false);
+      const inside = auth ? !!auth.in : !!(state.stage && state.stage.communityIn);
+      return inside === (item.on !== false);
     }
     if (item.kind === "privacy") {
       const access = item.access === "public" ? "public" : "private";
@@ -1909,6 +2001,71 @@
     return "личное сообщение";
   }
 
+  function channelPosts(node) {
+    const tg = Desk.state && Desk.state.tg;
+    const room = tg && (tg.communities || []).find((item) => item.id === node.room);
+    return ((room && room.posts) || []).slice();
+  }
+
+  function newestPost(posts) {
+    return posts.reduce((best, post, index) => {
+      if (!best) return { post, index };
+      const ts = Number(post.ts) || 0;
+      const bestTs = Number(best.post.ts) || 0;
+      if (ts > bestTs || (ts === bestTs && index > best.index)) return { post, index };
+      return best;
+    }, null);
+  }
+
+  function anchorScenePost(node, bag) {
+    if (!node || node.type !== "community" || !node.room || !bag) return "";
+    const posts = channelPosts(node);
+    if (!posts.length) return "";
+    const random = node.postWhere === "random";
+    let post = null;
+    if (random && bag.communityPost) post = posts.find((item) => item.id === bag.communityPost) || null;
+    if (!post && random) post = posts[Math.floor(Math.random() * posts.length)];
+    if (!post && !random && bag.sceneSpoke && bag.communityPost) post = posts.find((item) => item.id === bag.communityPost) || null;
+    if (!post) {
+      const picked = newestPost(posts);
+      post = picked && picked.post;
+    }
+    if (!post) return "";
+    if (bag.communityPost && bag.communityPost !== post.id) {
+      posts.forEach((item) => { if (item.id === bag.communityPost && item.sceneId === node.id) item.sceneId = ""; });
+    }
+    bag.communityPost = post.id;
+    post.sceneId = node.id;
+    return post.id;
+  }
+
+  function releaseScenePost(node) {
+    const bag = state.stage && state.stage.scenes && state.stage.scenes[node.id];
+    const postId = bag && bag.communityPost;
+    const tg = Desk.state && Desk.state.tg;
+    if (!postId || !tg) return;
+    (tg.communities || []).some((room) => (room.posts || []).some((post) => {
+      if (post.id !== postId || post.sceneId !== node.id) return false;
+      post.sceneId = "";
+      return true;
+    }));
+  }
+
+  function beginSceneTalk(node, bag) {
+    if (node.type === "community" && node.room) anchorScenePost(node, bag);
+    const blocked = node.type === "community" && node.room && personBanned(node.room, node.from);
+    if (!blocked) {
+      const sent = deliver(node);
+      if (node.type === "community") {
+        if (node.room) bag.sceneSpoke = true;
+        if (sent && sent.id && node.room) bag.communityPost = bag.communityPost || sent.id;
+      } else if (sent && sent.id) bag.letterId = sent.id;
+      const speaker = person(node.from);
+      bag.lines.push({ from: "them", who: voiceOf({ persona: node.persona }), name: speaker && speaker.name || "", text: fill(node.text || "") });
+    } else if (node.type === "community" && node.room) bag.sceneSpoke = true;
+    if (blocked || String(node.text || "").trim()) scheduleTalk(node, bag, ["lead"]);
+  }
+
   function openScene(node) {
     const bag = sceneState(node);
     if (bag.opened || fired[node.id] != null || boundLost(node)) return;
@@ -1917,17 +2074,30 @@
     bag.startedAt = clock.now;
     bag.quietAt = clock.now;
     addJournalTasks(node);
+    if (node.type === "community" && node.room) anchorScenePost(node, bag);
+    if (node.type === "community" && node.room && !bag.communityPost) {
+      bag.waitPost = true;
+      persist();
+      return;
+    }
     if (node.start === "player") {
       persist();
       return;
     }
-    const sent = deliver(node);
-    if (node.type === "community") {
-      if (sent && sent.id && node.room) bag.communityPost = sent.id;
-    } else if (sent && sent.id) bag.letterId = sent.id;
-    bag.lines.push({ from: "them", who: voiceOf({ persona: node.persona }), text: fill(node.text || "") });
-    if (String(node.text || "").trim()) scheduleTalk(node, bag, ["lead"]);
+    beginSceneTalk(node, bag);
     persist();
+  }
+
+  function releaseWaitingPosts() {
+    nodes.forEach((node) => {
+      if (node.kind !== "scene" || node.type !== "community" || !node.room) return;
+      const bag = state.stage && state.stage.scenes && state.stage.scenes[node.id];
+      if (!bag || !bag.waitPost || !bag.opened || bag.communityPost) return;
+      if (!anchorScenePost(node, bag)) return;
+      bag.waitPost = false;
+      if (node.start !== "player") beginSceneTalk(node, bag);
+      persist();
+    });
   }
 
   function hold(bag) {
@@ -1941,7 +2111,17 @@
 
   function scheduleTalk(node, bag, said) {
     bag.said = said || [];
-    const pending = sceneSpeakers(node).filter((speaker) => speaker.person && speakerAwake(node, speaker) && !bag.said.includes(speaker.id));
+    const alive = sceneSpeakers(node).filter((speaker) => speaker.person && speakerAwake(node, speaker));
+    const pending = alive.filter((speaker) => !bag.said.includes(speaker.id));
+    const inThread = node.type === "community" && node.room;
+    if (!pending.length && inThread && fired[node.id] == null && alive.length > 1) {
+      const budget = bag.talkLeft == null ? 8 : bag.talkLeft;
+      if ((bag.lines || []).length < budget) {
+        bag.said = [];
+        bag.talkAt = clock.now + 5;
+        return;
+      }
+    }
     bag.talkAt = pending.length ? clock.now + 5 : 0;
   }
 
@@ -1950,7 +2130,11 @@
     const pending = sceneSpeakers(node).filter((speaker) => speaker.person && speakerAwake(node, speaker) && !said.includes(speaker.id));
     if (sceneSpeakers(node).filter((speaker) => speaker.person).length < 2 || !pending.length) return null;
     const last = bag.lines[bag.lines.length - 1];
-    return pending.find((speaker) => voiceOf(speaker) !== (last && last.who)) || pending[0];
+    const other = pending.find((speaker) => {
+      const named = person(speaker.person);
+      return !last || !last.name || !named || named.name !== last.name;
+    });
+    return other || pending[0];
   }
 
   function fitPrompt(prompt, room) {
@@ -2129,6 +2313,7 @@
     bag.turn = (bag.turn || 0) + 1;
     bag.talkAt = 0;
     if (line) bag.lines.push({ from: "you", text: line });
+    if (node.type === "community" && node.room) bag.talkLeft = bag.lines.length + 8;
     replyInScene(node, bag, sink);
   }
 
@@ -2148,7 +2333,8 @@
       if (boundLost(node)) return;
       const picked = takeOffer(node, answer);
       const line = picked.text || ledgerReply(node);
-      bag.lines.push({ from: "them", who: persona, text: line });
+      const named = person(speaker.person);
+      bag.lines.push({ from: "them", who: persona, name: named && named.name || "", text: line });
       pushSceneReply(node, line, sink, picked.files, speaker);
       if (winner) mark(node.id, winner.id || "");
       scheduleTalk(node, bag, [speaker.id]);
@@ -2166,11 +2352,7 @@
       player: state.name,
       channel: sink && sink.channel && sink.channel !== "mail" ? "chat" : "mail",
       note: sceneNote(node, speaker.prompt),
-      messages: bag.lines.slice(-8).map((item) => ({
-        from: item.from === "you" ? "you" : (item.who || persona),
-        role: item.from === "you" ? "user" : "assistant",
-        text: item.text
-      }))
+      messages: sceneMessages(bag, persona)
     }).then((res) => {
       if (res && res.ignore) return;
       finish(res && res.text);
@@ -2208,22 +2390,27 @@
       player: state.name,
       channel: sink.channel === "mail" ? "mail" : "chat",
       note: [fitPrompt(prompt, 1400), fired[node.id] != null ? "Исход уже выбран. Ничего не проси." : "", `Игрок молчит уже ${silent} с. Только что вышел срок ${mark} с из ситуации. Напиши одну реплику по этому новому поводу. Не повторяй прошлые письма и не пиши, если этот срок ни о чём не просит.`].filter(Boolean).join(" "),
-      messages: bag.lines.slice(-8).map((item) => ({
-        from: item.from === "you" ? "you" : (item.who || persona),
-        role: item.from === "you" ? "user" : "assistant",
-        text: item.text
-      }))
+      messages: sceneMessages(bag, persona)
     }).then((res) => {
       const text = res && !res.ignore ? String(res.text || "").trim() : "";
       if (!text || /^silence$/i.test(text) || ended || boundLost(node) || !speakerAwake(node, speaker)) return;
       const picked = takeOffer(node, text);
       if (!picked.text) return;
-      bag.lines.push({ from: "them", who: persona, text: picked.text });
+      const named = person(speaker.person);
+      bag.lines.push({ from: "them", who: persona, name: named && named.name || "", text: picked.text });
       bag.nudgeAt = clock.now;
       pushSceneReply(node, picked.text, sink, picked.files, speaker);
       scheduleTalk(node, bag, [speaker.id]);
       persist();
     }).finally(release);
+  }
+
+  function sceneMessages(bag, persona) {
+    return (bag.lines || []).slice(-8).map((item) => ({
+      from: item.from === "you" ? "you" : (item.who || persona),
+      role: item.from === "you" ? "user" : "assistant",
+      text: item.from === "you" || !item.name ? item.text : `${item.name}: ${item.text}`
+    }));
   }
 
   function talkNote(node, speaker) {
@@ -2249,11 +2436,7 @@
       player: state.name,
       channel: sink.channel === "mail" ? "mail" : "chat",
       note: talkNote(node, speaker),
-      messages: bag.lines.slice(-8).map((item) => ({
-        from: item.from === "you" ? "you" : (item.who || persona),
-        role: item.from === "you" ? "user" : "assistant",
-        text: item.text
-      }))
+      messages: sceneMessages(bag, persona)
     }).then((res) => {
       const text = res && !res.ignore ? String(res.text || "").trim() : "";
       if ((bag.turn || 0) !== turn || !text || /^silence$/i.test(text) || ended || boundLost(node) || !speakerAwake(node, speaker)) {
@@ -2265,7 +2448,8 @@
         scheduleTalk(node, bag, (bag.said || []).concat(speaker.id));
         return;
       }
-      bag.lines.push({ from: "them", who: persona, text: picked.text });
+      const named = person(speaker.person);
+      bag.lines.push({ from: "them", who: persona, name: named && named.name || "", text: picked.text });
       pushSceneReply(node, picked.text, sink, picked.files, speaker);
       scheduleTalk(node, bag, (bag.said || []).concat(speaker.id));
       persist();
@@ -2312,7 +2496,8 @@
       if (node.kind !== "scene" || boundLost(node)) return;
       if (seen && seen.has(node.id)) return;
       const bag = sceneState(node);
-      if (!bag.opened || !sceneHit(node, channel, address)) return;
+      if (!bag.opened || bag.waitPost || !sceneHit(node, channel, address)) return;
+      if (node.type === "community" && bag.communityPost && sink && sink.postId && sink.postId !== bag.communityPost) return;
       if (seen) seen.add(node.id);
       absorbScene(node, text, sentArtifacts(fileIds), Object.assign({ channel, address }, sink || {}));
     });
@@ -2333,7 +2518,9 @@
     clock.timer = window.setInterval(() => {
       clock.now += 1;
       settle();
+      releaseWaitingPosts();
       tickChannelLife();
+      if (window.Workplace && Workplace.tickReach) Workplace.tickReach();
       tickTalkScenes();
       tickTimeScenes();
     }, 1000);
@@ -2355,6 +2542,11 @@
     richText(text) { return el("p", "", fill(text)); },
     paintBrowser() { return false; },
     handleCommunity,
+    sceneHolds(id) {
+      if (!id || fired[id] != null) return false;
+      const bag = state.stage && state.stage.scenes && state.stage.scenes[id];
+      return !!(bag && bag.opened);
+    },
     handleChat,
     handleChannel,
     onChat,
@@ -2362,6 +2554,7 @@
     playerChannels,
     channelAside,
     channelCrowd,
+    scoreChannelPost,
     onSent,
     note() { return ""; },
     sync,

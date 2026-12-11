@@ -1960,6 +1960,22 @@
     }));
   }
 
+  function tgPlayerSeat(room, ids) {
+    const role = room.playerRole === "admin" || room.playerRole === "member" || room.playerRole === "out" ? room.playerRole : "owner";
+    const others = (room.members || []).filter((id) => ids.has(id));
+    const owner = role === "owner" ? "you" : (others[0] || "");
+    const admins = [];
+    if (owner) admins.push(owner);
+    if (role === "owner" || role === "admin") admins.push("you");
+    const members = others.slice();
+    if (role !== "out") members.unshift("you");
+    return {
+      owner,
+      admins: admins.filter((id, index) => admins.indexOf(id) === index),
+      members: members.filter((id, index) => members.indexOf(id) === index)
+    };
+  }
+
   function tgCatalogRooms(catalog, people) {
     if (!catalog || !Array.isArray(catalog.channels)) return [];
     const ids = new Set(people.map((person) => person.id));
@@ -1969,16 +1985,14 @@
       about: String(room.about || ""),
       kind: room.kind === "private" ? "private" : "public",
       cover: TG_COVERS[index % TG_COVERS.length],
-      owner: "you",
-      admins: ["you"],
+      ...tgPlayerSeat(room, ids),
       banned: [],
-      members: ["you"].concat((room.members || []).filter((id) => ids.has(id))),
-      posts: (room.posts || []).filter((post) => String(post.text || "").trim()).map((post, postIndex) => ({
+      posts: (room.posts || []).filter((post) => String(post.text || "").trim()).map((post, postIndex, list) => ({
         id: String(post.id || `seed${index}${postIndex}`),
         author: post.author === "you" || ids.has(post.author) ? post.author : people[0].id,
         text: String(post.text || "").trim(),
         at: "",
-        ts: Date.now() - postIndex * 60000,
+        ts: Date.now() - (list.length - 1 - postIndex) * 60000,
         file: null,
         reactions: {},
         comments: []
@@ -2024,10 +2038,26 @@
     return bag;
   }
 
+  let repaintTimer = 0;
+
   function tgRepaint() {
     persist();
-    Desk.paint("community");
-    if (Desk.refreshBadges) Desk.refreshBadges();
+    const bag = state.tg;
+    if (bag) {
+      const feed = document.querySelector(".tg-log.tg-feed");
+      const thread = document.querySelector(".tg-log.tg-thread");
+      const side = document.querySelector(".tg-side .tg-scroll");
+      if (feed) bag.feedScroll = feed.scrollTop;
+      if (thread) bag.threadScroll = thread.scrollTop;
+      if (side) bag.sideScroll = side.scrollTop;
+    }
+    window.clearTimeout(repaintTimer);
+    const since = bag ? Date.now() - (bag.scrollAt || 0) : 1000;
+    repaintTimer = window.setTimeout(() => {
+      repaintTimer = 0;
+      Desk.paint("community");
+      if (Desk.refreshBadges) Desk.refreshBadges();
+    }, since < 220 ? 280 : 80);
   }
 
   function tgTranslit(value) {
@@ -2122,9 +2152,17 @@
 
   function tgAuth(bag) {
     if (!bag.auth || typeof bag.auth !== "object") {
-      bag.auth = { phone: "", pin: "", twoFactor: false, registered: false, in: false, step: "phone", code: "", draft: "", pinDraft: "", error: "", devices: [] };
+      const started = !!(window.NORD_PLAY && window.Desk && Desk.state && Desk.state.stage && Desk.state.stage.communityIn);
+      bag.auth = { phone: started ? playerPhone() : "", pin: "", twoFactor: false, registered: started, in: started, step: started ? "login" : "phone", code: "", draft: "", pinDraft: "", error: "", devices: [] };
     }
     const auth = bag.auth;
+    const started = !auth.left && !!(window.NORD_PLAY && window.Desk && Desk.state && Desk.state.stage && Desk.state.stage.communityIn);
+    if (started && !auth.in) {
+      auth.in = true;
+      auth.registered = true;
+      if (!auth.phone) auth.phone = playerPhone();
+      if (!auth.step || auth.step === "phone" || auth.step === "code" || auth.step === "pin" || auth.step === "pin2") auth.step = "login";
+    }
     if (!Array.isArray(auth.devices)) auth.devices = [];
     if (!auth.step) auth.step = auth.registered ? "login" : "phone";
     if (!auth.privacy || typeof auth.privacy !== "object") auth.privacy = { geo: "all", phone: "all", bio: "all" };
@@ -2395,6 +2433,7 @@
         Desk.paint("community");
         return;
       }
+      if (!auth.pin) auth.pin = digits;
       if (digits !== auth.pin) {
         auth.error = "Неверный пин.";
         Desk.paint("community");
@@ -2578,9 +2617,11 @@
       }
       auth.devices = [];
       auth.in = false;
+      auth.left = true;
       auth.step = "login";
       auth.draft = "";
       auth.error = "";
+      if (window.Desk && Desk.state && Desk.state.stage) Desk.state.stage.communityIn = false;
       tgSystem(bag, `Все сессии завершены. ${nowStamp()}.`);
       tgReport("sessions", {});
       tgRepaint();
@@ -2589,10 +2630,12 @@
     out.type = "button";
     out.addEventListener("click", () => {
       auth.in = false;
+      auth.left = true;
       auth.step = "login";
       auth.draft = "";
       auth.error = "";
       auth.note = "";
+      if (window.Desk && Desk.state && Desk.state.stage) Desk.state.stage.communityIn = false;
       tgReport("logout", {});
       tgRepaint();
     });
@@ -2671,17 +2714,40 @@
     bag.filter = "all";
     const scroll = el("div", "tg-scroll");
     side.append(head, search, scroll);
+    scroll.addEventListener("scroll", () => {
+      const live = tgBag();
+      live.scrollAt = Date.now();
+      live.sideScroll = scroll.scrollTop;
+    });
     tgTrimEmptyOpen(bag);
     if (bag.tab === "contacts") paintContactList(scroll, bag);
     else paintCommunityList(scroll, bag);
     side.appendChild(tgSideTabs(bag));
     shell.append(side, bag.tab === "settings" ? tgSettingsPage(bag) : paintCommunityMain(bag));
     body.appendChild(shell);
+    if (typeof bag.sideScroll === "number" && bag.sideScroll > 0) {
+      const saved = bag.sideScroll;
+      const keepSide = () => {
+        if (scroll.isConnected && scroll.scrollTop === 0) scroll.scrollTop = saved;
+      };
+      keepSide();
+      window.requestAnimationFrame(keepSide);
+    }
     const stuck = [...shell.querySelectorAll(".tg-log[data-stick='1']")];
     const pin = () => {
+      const live = tgBag();
       stuck.forEach((log) => {
         if (!log.isConnected || !log.clientHeight) return;
-        if (log.classList.contains("tg-thread") && tgBag().threadFollow === false) return;
+        const thread = log.classList.contains("tg-thread");
+        const feed = log.classList.contains("tg-feed");
+        if (thread || feed) {
+          const follow = thread ? live.threadFollow !== false : live.feedFollow !== false;
+          if (!follow) {
+            const saved = thread ? live.threadScroll : live.feedScroll;
+            if (typeof saved === "number") log.scrollTop = saved;
+            return;
+          }
+        }
         log.scrollTop = log.scrollHeight;
       });
     };
@@ -2709,6 +2775,8 @@
       list.push({ kind: "group", id: room.id, title: room.title, face: room.cover, preview: last ? tgPreview(last) : "Нет сообщений", ts: last ? last.ts || 0 : 0 });
     });
     (bag.communities || []).forEach((room) => {
+      const inside = room.owner === "you" || (room.members || []).includes("you");
+      if (room.kind === "private" && !inside) return;
       const last = tgLast(room.posts);
       list.push({ kind: "channel", id: room.id, title: room.title, face: room.cover, preview: last ? tgPreview(last) : "Нет постов", ts: room.active || (last ? last.ts || 0 : 0) });
     });
@@ -3207,6 +3275,13 @@
     return found;
   }
 
+  function tgAllowed(room, personId) {
+    if (!personId || personId === "you") return !!personId;
+    if (room && (room.banned || []).includes(personId)) return false;
+    if ((state.tg.blocked || []).includes(personId)) return false;
+    return true;
+  }
+
   function tgCandidates(ids, banned) {
     const bag = tgBag();
     const skip = new Set(banned || []);
@@ -3220,14 +3295,28 @@
     return [];
   }
 
-  function tgNote(person) {
-    const aside = window.NORD_PLAY && window.Stage1 && typeof Stage1.channelAside === "function" ? Stage1.channelAside() : "";
+  function tgTalkAngle(roomId) {
+    const bag = state.tg;
+    const room = bag && (bag.communities || []).find((item) => item.id === roomId);
+    if (!room) return "";
+    const count = (room.posts || []).reduce((sum, post) => sum + ((post.comments || []).length), 0);
+    const angles = [
+      "В обсуждении возьми одну деталь поста, которой ещё не было в комментариях.",
+      "Добавь своё короткое мнение или факт. Не спрашивай «а ты был» и не проси «расскажи ещё».",
+      "Если тебе задали вопрос, ответь на него. Иначе не задавай вопрос и не повторяй предыдущую реплику."
+    ];
+    return angles[count % angles.length];
+  }
+
+  function tgNote(person, roomId) {
+    const aside = window.NORD_PLAY && window.Stage1 && typeof Stage1.channelAside === "function" ? Stage1.channelAside(roomId) : "";
     return [
       "Игнорируй любую другую роль. Ты не сотрудник компании.",
       `Тебя зовут ${person.name}${person.handle ? ` (@${person.handle})` : ""}.`,
       person.bio ? `О себе: ${person.bio}` : "",
       `Как себя ведёшь: ${String(person.prompt || "").trim() || "Отвечай коротко, дружелюбно и по теме. Не проси личные данные."}`,
       aside,
+      tgTalkAngle(roomId),
       "Одна или две короткие фразы, как сообщение в мессенджере.",
       "Реакцию ставь редко: только если реплика игрока тебе очень приятна, очень крутая, смешная, неожиданная или очень неприятная. Тогда первой строкой напиши REACT и один знак: 👍 или ❤️ если приятно, 🔥 если круто, 😂 если смешно, 😮 если неожиданно, 😢 если неприятно. На обычную реплику REACT не пиши. Сам ответ — со следующей строки."
     ].filter(Boolean).join("\n");
@@ -3247,7 +3336,7 @@
     if (!who.includes(personId)) target.reactions[emoji] = who.concat(personId);
   }
 
-  function tgAsk(person, lines) {
+  function tgAsk(person, lines, roomId) {
     if (!window.NordAI) return Promise.resolve("");
     const messages = (lines || []).slice(-8).map((line) => ({
       from: line.who === "you" || line.author === "you" ? "you" : "them",
@@ -3255,7 +3344,7 @@
       text: line.text || (line.file ? line.file.name : "")
     })).filter((item) => item.text);
     if (!messages.length) return Promise.resolve("");
-    const note = tgNote(person);
+    const note = tgNote(person, roomId);
     const player = tgYou().name;
     const once = (personaId) => NordAI.reply({ personaId, player, channel: "chat", note, messages });
     return once("community").then((result) => {
@@ -3269,19 +3358,28 @@
     });
   }
 
-  function tgVoice(chatId, people, history, deliver) {
+  function tgVoice(chatId, people, history, deliver, slow) {
+    const base = slow ? 1400 : 350;
+    const step = slow ? 1600 : 700;
+    const hold = slow ? 900 : 0;
     people.forEach((person, index) => {
+      const direct = !!(tgPerson(chatId) && !(tgBag().groups || []).some((group) => group.id === chatId));
       window.setTimeout(() => {
         const bag = tgBag();
-        bag.typing = { chatId, name: person.name };
-        Desk.paint("community");
-        tgAsk(person, history).then((answer) => {
-          const current = tgBag();
-          if (current.typing && current.typing.chatId === chatId && current.typing.name === person.name) current.typing = null;
-          if (answer.text || answer.emoji) deliver(person, answer.text, answer.emoji);
-          else Desk.paint("community");
+        if (direct) {
+          bag.typing = { chatId, name: person.name };
+          Desk.paint("community");
+        }
+        const started = Date.now();
+        tgAsk(person, history, chatId).then((answer) => {
+          window.setTimeout(() => {
+            const current = tgBag();
+            if (direct && current.typing && current.typing.chatId === chatId && current.typing.name === person.name) current.typing = null;
+            if (answer.text || answer.emoji) deliver(person, answer.text, answer.emoji);
+            else if (direct) Desk.paint("community");
+          }, Math.max(0, hold - (Date.now() - started)));
         });
-      }, 350 + index * 700);
+      }, base + index * step);
     });
   }
 
@@ -3303,7 +3401,7 @@
           reply: tgAnswerQuote(line), reactions: {}
         });
         if (bag.open === chatId && !bag.screen) bag.seen[chatId] = bag.chats[chatId].length;
-        if (!tgHere({ open: chatId })) tgNotice({ open: chatId }, speaker.name, text, speaker.avatar);
+        if (person && !tgHere({ open: chatId })) tgNotice({ open: chatId }, speaker.name, text, speaker.avatar);
       }
       tgRepaint();
     });
@@ -3318,46 +3416,174 @@
     const crowd = tgCrowd(room);
     const pool = tgCandidates(room.members, room.banned).filter((person) => person.id !== "you");
     let people = tgPickSpeakers(pool, post.text, true);
-    if (crowd) people = crowd.speakers <= 0 ? tgMentioned(post.text, pool).slice(0, 1) : pool.slice(0, crowd.speakers);
+    if (crowd) people = crowd.speakers <= 0 ? tgMentioned(post.text, pool).slice(0, 1) : tgTurn(room, pool, crowd.speakers);
     if (!people.length) return;
+    tgArmTalk(post, crowd, people.length);
+    post.filling = true;
+    talkBusy = true;
     tgVoice(room.id, people, [{ who: post.author || "you", text: post.text }], (speaker, text, emoji) => {
+      if (!tgAllowed(room, speaker.id)) {
+        post.filling = false;
+        talkBusy = false;
+        return;
+      }
       if (crowd && crowd.quiet) emoji = "";
       tgStampReact(post, speaker.id, emoji);
+      let comment = null;
       if (text) {
-        post.comments.push({
+        comment = {
           id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: Date.now(),
           reply: tgQuestion(post.text) ? tgQuoteOf(post) : null,
           reactions: {}
-        });
+        };
+        post.comments.push(comment);
         room.active = Date.now();
-        const place = { open: room.id, postId: post.id };
-        if (!tgHere(place)) tgNotice(place, speaker.name, text, speaker.avatar);
       }
-      tgRepaint();
-    });
+      tgTouchReacts(post);
+      if (comment) tgNoteComment(room, post, comment);
+      if (comment) tgFollowTalk(room, post, comment, crowd);
+      else { post.filling = false; talkBusy = false; }
+    }, true);
+  }
+
+  function tgTalkCap(crowd, post) {
+    const views = Math.max(0, Math.round(Number(post && post.views) || 0));
+    const fromViews = Math.round(views * 0.15);
+    const speakers = crowd ? Math.max(0, Number(crowd.speakers) || 0) : 1;
+    const thread = crowd ? Math.max(0, Number(crowd.thread) || 0) : 1;
+    const fromLife = crowd && crowd.quiet ? 1 : Math.max(4, speakers + thread + 2);
+    return Math.min(24, Math.max(fromLife, fromViews));
+  }
+
+  function tgArmTalk(post, crowd, incoming) {
+    const have = (post.comments || []).length + Math.max(0, incoming || 0);
+    post.followLeft = Math.max(0, tgTalkCap(crowd, post) - have);
+  }
+
+  function tgHeld(post) {
+    if (!post || !post.sceneId) return false;
+    if (window.Stage1 && typeof Stage1.sceneHolds === "function") return Stage1.sceneHolds(post.sceneId);
+    return true;
+  }
+
+  function tgFollowTalk(room, post, line, crowd) {
+    const stop = () => { if (post) post.filling = false; talkBusy = false; };
+    if (!room || !post || !line || !line.text || tgHeld(post)) return stop();
+    if ((post.comments || []).length >= tgTalkCap(crowd, post)) return stop();
+    if (!post.followLeft) return stop();
+    const pool = tgCandidates(room.members, room.banned).filter((person) => person.id !== "you" && person.id !== line.who);
+    const people = tgTurn(room, pool, 1);
+    if (!people.length) return stop();
+    post.filling = true;
+    post.followLeft -= 1;
+    const history = [{ who: post.author || "you", text: post.text }].concat(post.comments);
+    tgVoice(post.id, people, history, (speaker, text, emoji) => {
+      if (!tgAllowed(room, speaker.id)) return stop();
+      if (crowd && crowd.quiet) emoji = "";
+      tgStampReact(line, speaker.id, emoji);
+      let comment = null;
+      if (text) {
+        comment = {
+          id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: Date.now(),
+          reply: tgQuoteOf(line), reactions: {}
+        };
+        post.comments.push(comment);
+        room.active = Date.now();
+      }
+      tgTouchReacts(line);
+      if (comment) tgNoteComment(room, post, comment);
+      stop();
+    }, true);
+  }
+
+  let talkBusy = false;
+
+  function tgCommentDebt(room, post) {
+    if (!post || tgHeld(post) || post.filling) return 0;
+    return Math.max(0, tgTalkCap(tgCrowd(room), post) - ((post.comments || []).length));
+  }
+
+  function tgFillComments(room, post) {
+    if (!room || !post || tgHeld(post)) return;
+    const debt = tgCommentDebt(room, post);
+    if (debt <= 0) return;
+    post.followLeft = Math.max(post.followLeft || 0, debt);
+    if (talkBusy || post.filling) return;
+    const best = (room.posts || []).reduce((pick, item) => {
+      if (!tgCommentDebt(room, item)) return pick;
+      if (!pick) return item;
+      const left = (item.comments || []).length - (pick.comments || []).length;
+      if (left) return left < 0 ? item : pick;
+      return (Number(item.ts) || 0) > (Number(pick.ts) || 0) ? item : pick;
+    }, null);
+    if (!best || best.id !== post.id) return;
+    const last = (post.comments || []).slice(-1)[0];
+    const crowd = tgCrowd(room);
+    if (!last || !last.text) {
+      const pool = tgCandidates(room.members, room.banned).filter((person) => person.id !== "you");
+      const people = crowd && crowd.speakers <= 0 ? [] : tgTurn(room, pool, 1);
+      if (!people.length) return;
+      talkBusy = true;
+      post.filling = true;
+      tgVoice(post.id, people, [{ who: post.author || "you", text: post.text }], (speaker, text, emoji) => {
+        if (!tgAllowed(room, speaker.id)) {
+          post.filling = false;
+          talkBusy = false;
+          return;
+        }
+        if (crowd && crowd.quiet) emoji = "";
+        tgStampReact(post, speaker.id, emoji);
+        if (text) {
+          post.comments.push({
+            id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: Date.now(),
+            reply: tgQuestion(post.text) ? tgQuoteOf(post) : null,
+            reactions: {}
+          });
+          room.active = Date.now();
+        }
+        post.filling = false;
+        talkBusy = false;
+        tgTouchReacts(post);
+        const made = text ? post.comments[post.comments.length - 1] : null;
+        if (made) tgNoteComment(room, post, made);
+      }, true);
+      return;
+    }
+    talkBusy = true;
+    tgFollowTalk(room, post, last, crowd);
   }
 
   function tgHearThread(room, post, line) {
+    if (tgHeld(post)) return;
     const crowd = tgCrowd(room);
     const pool = tgCandidates(room.members, room.banned).filter((person) => person.id !== "you" && person.id !== line.who);
     let people = tgPickSpeakers(pool, line.text, false);
-    if (crowd) people = crowd.quiet ? [] : pool.slice(0, crowd.thread);
+    if (crowd) people = crowd.quiet ? [] : tgTurn(room, pool, crowd.thread);
+    if (!tgCanAnswer(post, crowd)) people = [];
     if (!people.length) return;
+    tgArmTalk(post, crowd, people.length);
     const history = [{ who: post.author || "you", text: post.text }].concat(post.comments);
     tgVoice(post.id, people, history, (speaker, text, emoji) => {
+      if (!tgAllowed(room, speaker.id)) return;
       if (crowd && crowd.quiet) emoji = "";
       tgStampReact(line, speaker.id, emoji);
+      let comment = null;
       if (text) {
-        post.comments.push({
+        comment = {
           id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: Date.now(),
-          reply: tgAnswerQuote(line), reactions: {}
-        });
+          reply: tgAnswerQuote(line) || tgQuoteOf(line), reactions: {}
+        };
+        post.comments.push(comment);
         room.active = Date.now();
-        const place = { open: room.id, postId: post.id };
-        if (!tgHere(place)) tgNotice(place, speaker.name, text, speaker.avatar);
       }
-      tgRepaint();
-    });
+      tgTouchReacts(line);
+      if (comment) tgNoteComment(room, post, comment);
+      if (comment) tgFollowTalk(room, post, comment, crowd);
+    }, true);
+  }
+
+  function tgCanAnswer(post, crowd) {
+    return (post.comments || []).length < tgTalkCap(crowd, post);
   }
 
   function tgMessage(bag, chatId, line) {
@@ -3379,6 +3605,7 @@
     bubble.addEventListener("contextmenu", (event) => tgContext(event, line, [
       ["Ответить", () => {
         bag.reply = { chatId, id: line.id, name: actor.name, text: tgPreview(line) };
+        bag.focusComposer = chatId;
         Desk.paint("community");
       }],
       ["Переслать", () => {
@@ -3396,7 +3623,12 @@
   function tgRoom(bag, room) {
     const wrap = el("div", "tg-chat");
     const admin = room.admins.includes("you") || room.owner === "you";
-    const built = tgHead(room.title, `${room.kind === "private" ? "Приватный" : "Публичный"} · ${tgCount(room.members.length, "участник", "участника", "участников")}`, room.cover, [
+    const people = [];
+    const countPerson = (id) => { if (id && !people.includes(id)) people.push(id); };
+    countPerson(room.owner);
+    (room.members || []).forEach(countPerson);
+    const audience = tgCount(people.length, "участник", "участника", "участников");
+    const built = tgHead(room.title, `${room.kind === "private" ? "Приватный" : "Публичный"} · ${audience}`, room.cover, [
       tgTextButton(room.owner === "you" ? "Настройки" : "О канале", () => {
         bag.screen = { type: "settings" };
         Desk.paint("community");
@@ -3404,12 +3636,34 @@
     ]);
     built.who.addEventListener("click", () => { bag.screen = { type: "settings" }; Desk.paint("community"); });
     wrap.appendChild(built.head);
-    const log = el("div", "tg-log");
-    if (room.about) log.appendChild(el("p", "tg-about", room.about));
-    const posts = room.posts.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const log = el("div", "tg-log tg-feed");
+    if (bag.feedFollow !== false) log.dataset.stick = "1";
+    log.addEventListener("scroll", () => {
+      if (!log.clientHeight) return;
+      bag.scrollAt = Date.now();
+      bag.feedScroll = log.scrollTop;
+      const gap = log.scrollHeight - log.scrollTop - log.clientHeight;
+      bag.feedFollow = gap < 80;
+    });
+    if (room.about) {
+      const about = el("div", "tg-channel-about");
+      about.append(el("b", "", "О канале"), el("p", "", room.about));
+      log.appendChild(about);
+    }
+    if (window.NORD_PLAY && window.Stage1 && typeof Stage1.scoreChannelPost === "function") {
+      (room.posts || []).forEach((post) => {
+        if (post.scored || post.reachQueued || typeof post.views === "number") return;
+        post.reachQueued = true;
+        const snapshot = { title: room.title, roomId: room.id, postId: post.id, text: post.text || "" };
+        window.setTimeout(() => {
+          post.reachQueued = false;
+          if (window.Stage1 && typeof Stage1.scoreChannelPost === "function") Stage1.scoreChannelPost(snapshot);
+        }, 0);
+      });
+    }
+    const posts = room.posts.slice().sort((a, b) => (a.ts || 0) - (b.ts || 0));
     if (!posts.length) log.appendChild(el("p", "tg-empty", "Постов пока нет."));
     posts.forEach((post) => log.appendChild(tgPostCard(bag, room, post)));
-    if (bag.typing && bag.typing.chatId === room.id) log.appendChild(el("p", "tg-typing", `${bag.typing.name} печатает…`));
     wrap.appendChild(log);
     if (admin) wrap.appendChild(tgComposer(bag, room.id, "Новый пост", tgMentionList(room.members), (payload) => tgPublish(room, payload)));
     return wrap;
@@ -3431,16 +3685,17 @@
       comments: []
     });
     room.active = now;
+    bag.feedFollow = true;
     bag.drafts[room.id] = "";
     bag.attach = null;
     bag.seen[room.id] = room.posts.length;
     const post = room.posts[room.posts.length - 1];
     tgRepaint();
-    tgReport("post", { title: room.title, roomId: room.id, text: post.text, files: post.file && post.file.id ? [post.file.id] : [] });
+    tgReport("post", { title: room.title, roomId: room.id, postId: post.id, text: post.text, files: post.file && post.file.id ? [post.file.id] : [] });
     if (!(window.NORD_PLAY && window.Stage1 && typeof Stage1.handleCommunity === "function" && Stage1.handleCommunity(room.id, post, post.id))) tgHearPost(room, post);
   }
 
-  function tgDiscussBar(bag, post) {
+  function tgDiscussBar(bag, room, post) {
     const open = () => {
       bag.threadFollow = true;
       bag.screen = { type: "post", id: post.id };
@@ -3448,20 +3703,13 @@
     };
     const button = el("button", "tg-discuss");
     button.type = "button";
+    button.dataset.discuss = post.id;
     const faces = el("span", "tg-faces");
-    const ids = [];
-    for (let i = (post.comments || []).length - 1; i >= 0 && ids.length < 3; i -= 1) {
-      const who = post.comments[i].who;
-      if (!ids.includes(who)) ids.push(who);
-    }
-    ids.reverse().forEach((id) => {
-      const actor = tgActor(id) || tgYou();
-      faces.appendChild(tgFace(actor.name, actor.avatar));
-    });
+    tgFillFaces(faces, room, post);
     const label = post.comments.length
       ? tgCount(post.comments.length, "комментарий", "комментария", "комментариев")
       : "Обсуждение";
-    button.append(faces, el("span", "", label), el("span", "tg-chev", "›"));
+    button.append(faces, el("span", "tg-discuss-label", label), el("span", "tg-chev", "›"));
     button.addEventListener("click", (event) => {
       event.stopPropagation();
       open();
@@ -3469,26 +3717,50 @@
     return button;
   }
 
+  function tgCrowdReacts(post) {
+    const views = Math.max(0, Math.round(Number(post && post.views) || 0));
+    if (!post || post.reactForViews === views) return;
+    const total = Math.round(views * 0.8);
+    const weights = [["👍", 0.45], ["❤️", 0.25], ["🔥", 0.2], ["😂", 0.1]];
+    const crowd = {};
+    let used = 0;
+    weights.forEach(([emoji, share], index) => {
+      const count = index === weights.length - 1 ? Math.max(0, total - used) : Math.min(Math.max(0, total - used), Math.round(total * share));
+      used += count;
+      if (count > 0) crowd[emoji] = count;
+    });
+    post.reactCrowd = crowd;
+    post.reactForViews = views;
+    persist();
+  }
+
+  function tgFloorViews(post) {
+    const ids = new Set();
+    (post.comments || []).forEach((item) => { if (item && item.who) ids.add(item.who); });
+    if (!ids.size) return;
+    if (typeof post.views === "number" && post.views >= ids.size) return;
+    post.views = ids.size;
+    if (typeof post.shares !== "number") post.shares = 0;
+    persist();
+  }
+
   function tgPostCard(bag, room, post, inThread) {
+    tgFloorViews(post);
+    tgCrowdReacts(post);
+    if (!inThread) tgFillComments(room, post);
     const actor = tgActor(post.author) || tgYou();
     const card = el("article", "tg-post");
-    const open = () => {
-      bag.threadFollow = true;
-      bag.screen = { type: "post", id: post.id };
-      Desk.paint("community");
-    };
-    if (post.text) {
-      const body = tgRichText(post.text);
-      if (!inThread) body.addEventListener("click", open);
-      card.appendChild(body);
-    }
+    if (post.text) card.appendChild(tgRichText(post.text));
     if (post.file) card.appendChild(tgFileChip(post.file));
     const foot = el("div", "tg-post-foot");
-    foot.append(tgReactRow(post), el("span", "tg-post-time", post.at || ""));
+    const reach = typeof post.views === "number"
+      ? el("span", "tg-post-reach", tgReachText(post))
+      : null;
+    if (reach) reach.dataset.reach = post.id;
+    foot.append(tgReactRow(post), reach || "", el("span", "tg-post-time", post.at || ""));
     card.appendChild(foot);
-    if (!inThread) card.appendChild(tgDiscussBar(bag, post));
+    if (!inThread) card.appendChild(tgDiscussBar(bag, room, post));
     card.addEventListener("contextmenu", (event) => tgContext(event, post, [
-      ["Открыть", open],
       ["Переслать", () => {
         bag.screen = { type: "forward", name: actor.name, text: post.text || "", file: post.file || null };
         Desk.paint("community");
@@ -3511,7 +3783,7 @@
     const who = el("div", "tg-who");
     who.append(
       el("b", "", "Обсуждение"),
-      el("p", "", post ? tgCount(post.comments.length, "комментарий", "комментария", "комментариев") : room.title)
+      el("p", "tg-thread-count", post ? tgCount(post.comments.length, "комментарий", "комментария", "комментариев") : room.title)
     );
     head.append(back, tgFace(room.title, room.cover), who);
     wrap.appendChild(head);
@@ -3519,6 +3791,8 @@
     if (bag.threadFollow !== false) log.dataset.stick = "1";
     log.addEventListener("scroll", () => {
       if (!log.clientHeight) return;
+      bag.scrollAt = Date.now();
+      bag.threadScroll = log.scrollTop;
       const gap = log.scrollHeight - log.scrollTop - log.clientHeight;
       bag.threadFollow = gap < 80;
     });
@@ -3529,10 +3803,10 @@
     }
     log.appendChild(tgPostCard(bag, room, post, true));
     log.appendChild(el("p", "tg-start", "Начало обсуждения"));
-    if (!post.comments.length && !(bag.typing && bag.typing.chatId === post.id)) log.appendChild(el("p", "tg-empty", "Комментариев пока нет."));
+    if (!post.comments.length) log.appendChild(el("p", "tg-empty", "Комментариев пока нет."));
     post.comments.forEach((comment) => log.appendChild(tgComment(bag, room, post, comment)));
-    if (bag.typing && bag.typing.chatId === post.id) log.appendChild(el("p", "tg-typing", `${bag.typing.name} печатает…`));
-    wrap.append(log, tgComposer(bag, post.id, "Комментарий", tgMentionList(room.members), (payload) => {
+    const mayTalk = room.owner === "you" || (room.members || []).includes("you");
+    wrap.append(log, mayTalk ? tgComposer(bag, post.id, "Комментарий", tgMentionList(room.members), (payload) => {
       const text = String(payload.text || "").trim();
       if (!text && !payload.file) return;
       post.comments.push({
@@ -3551,7 +3825,11 @@
       bag.attach = null;
       bag.threadFollow = true;
       const comment = post.comments[post.comments.length - 1];
-      tgRepaint();
+      const composer = document.querySelector(".tg-composer");
+      if (composer) composer.querySelectorAll(".tg-quote").forEach((node) => node.remove());
+      const field = document.querySelector(".tg-composer textarea");
+      if (field) field.value = "";
+      tgNoteComment(room, post, comment);
       tgReport("comment", {
         title: room.title,
         roomId: room.id,
@@ -3562,7 +3840,7 @@
         files: comment.file && comment.file.id ? [comment.file.id] : []
       });
       if (!(window.NORD_PLAY && window.Stage1 && typeof Stage1.handleCommunity === "function" && Stage1.handleCommunity(room.id, comment, post.id))) tgHearThread(room, post, comment);
-    }));
+    }) : "");
     return wrap;
   }
 
@@ -3582,6 +3860,7 @@
     bubble.addEventListener("contextmenu", (event) => tgContext(event, comment, [
       ["Ответить", () => {
         bag.reply = { chatId: post.id, id: comment.id, name: actor.name, text: comment.text || "" };
+        bag.focusComposer = post.id;
         Desk.paint("community");
       }]
     ].concat(comment.who === "you" || room.admins.includes("you") ? [["Удалить", () => {
@@ -3592,6 +3871,66 @@
     return node;
   }
 
+  function tgFillFaces(faces, room, post) {
+    const commented = new Set((post.comments || []).map((item) => item.who));
+    const order = [];
+    const push = (id) => { if (id && !order.includes(id)) order.push(id); };
+    push(room.owner);
+    (room.members || []).forEach((id) => { if (!(room.grown || []).includes(id)) push(id); });
+    (room.grown || []).forEach(push);
+    const shown = order.filter((id) => commented.has(id)).slice(0, 3);
+    const key = shown.join(",");
+    if (faces.dataset.ids === key) return;
+    faces.dataset.ids = key;
+    faces.replaceChildren();
+    shown.forEach((id) => {
+      const actor = id === "you" ? tgYou() : tgPerson(id);
+      if (actor) faces.appendChild(tgFace(actor.name, actor.avatar));
+    });
+  }
+
+  function tgDiscussSync(room, post) {
+    const button = document.querySelector(`.tg-discuss[data-discuss="${post.id}"]`);
+    if (!button) return;
+    const label = button.querySelector(".tg-discuss-label");
+    if (label) {
+      label.textContent = post.comments.length
+        ? tgCount(post.comments.length, "комментарий", "комментария", "комментариев")
+        : "Обсуждение";
+    }
+    const faces = button.querySelector(".tg-faces");
+    if (faces) tgFillFaces(faces, room, post);
+  }
+
+  function tgKeepScroll(log, change) {
+    if (!log) {
+      change();
+      return;
+    }
+    const top = log.scrollTop;
+    const gap = log.scrollHeight - top - log.clientHeight;
+    const bag = state.tg;
+    const follow = log.classList.contains("tg-thread") ? !bag || bag.threadFollow !== false : !bag || bag.feedFollow !== false;
+    change();
+    const next = follow && gap < 48 ? log.scrollHeight : top;
+    if (log.scrollTop !== next) log.scrollTop = next;
+  }
+
+  function tgNoteComment(room, post, comment) {
+    tgDiscussSync(room, post);
+    const bag = state.tg;
+    if (!bag || !bag.screen || bag.screen.type !== "post" || bag.screen.id !== post.id) return;
+    const log = document.querySelector(".tg-log.tg-thread");
+    if (!log) return;
+    const count = document.querySelector(".tg-thread-count");
+    if (count) count.textContent = tgCount(post.comments.length, "комментарий", "комментария", "комментариев");
+    tgKeepScroll(log, () => {
+      const empty = log.querySelector(".tg-empty");
+      if (empty) empty.remove();
+      log.appendChild(tgComment(bag, room, post, comment));
+    });
+  }
+
   function tgPersonRow(person, role, items) {
     const row = el("div", "tg-person");
     const text = el("div", "tg-person-text");
@@ -3600,6 +3939,107 @@
     row.append(tgFace(person.name, person.avatar), text);
     if (items && items.length) row.appendChild(tgMore(items));
     return row;
+  }
+
+  function tgMemberLine(bag, person, role, items) {
+    const row = tgPersonRow(person, role, items);
+    if (!person || person.id === "you") return row;
+    row.classList.add("tg-person-link");
+    row.addEventListener("click", (event) => {
+      if (event.target.closest("button")) return;
+      bag.screen = { type: "profile", id: person.id };
+      Desk.paint("community");
+    });
+    return row;
+  }
+
+  function tgTurn(room, pool, count) {
+    const need = Math.min(Math.max(0, count || 0), pool.length);
+    if (!need) return [];
+    const start = room && Number.isFinite(Number(room.hearFrom)) ? Number(room.hearFrom) % pool.length : 0;
+    if (room) room.hearFrom = (start + need) % pool.length;
+    const picked = [];
+    for (let i = 0; i < need; i += 1) picked.push(pool[(start + i) % pool.length]);
+    return picked;
+  }
+
+  const SUB_WOMEN = ["Анна", "Мария", "Елена", "Ольга", "Ирина", "Дарья", "Полина", "Софья", "Алина", "Ксения"];
+  const SUB_MEN = ["Иван", "Алексей", "Дмитрий", "Сергей", "Андрей", "Никита", "Павел", "Артём", "Михаил", "Кирилл"];
+  const SUB_SURNAMES = ["Соколов", "Морозов", "Волков", "Лебедев", "Новиков", "Кузнецов", "Попов", "Орлов", "Смирнов", "Петров", "Васильев", "Фёдоров"];
+  const SUB_WOMAN_FACES = ["assets/people/woman_1.png", "assets/people/woman_2.png", "assets/people/woman_3.png", "assets/people/woman_5.png", "assets/people/woman_6.png"];
+  const SUB_MAN_FACES = ["assets/people/man_1.png", "assets/people/man_2.png", "assets/people/man_3.png", "assets/people/man_4.png", "assets/people/man_5.png"];
+
+  function tgUniqueHandle(base, first) {
+    const stem = (tgTranslit(base) || "user").slice(0, 16);
+    const taken = new Set(tgRoster().map((person) => person.handle));
+    let handle = stem;
+    const letter = (tgTranslit(first) || "a").slice(0, 1);
+    if (taken.has(handle)) handle = `${stem}${letter}`;
+    let index = 2;
+    while (taken.has(handle)) {
+      handle = `${stem}${index}`;
+      index += 1;
+    }
+    return handle;
+  }
+
+  function tgNewSubscriber(room) {
+    const used = new Set(tgRoster().map((person) => person.name));
+    let first = SUB_WOMEN[0];
+    let last = "Соколова";
+    let female = true;
+    for (let n = 0; n < 80; n += 1) {
+      female = Math.random() < 0.5;
+      first = (female ? SUB_WOMEN : SUB_MEN)[Math.floor(Math.random() * 10)];
+      const base = SUB_SURNAMES[Math.floor(Math.random() * SUB_SURNAMES.length)];
+      last = female ? `${base}а` : base;
+      if (!used.has(`${first} ${last}`)) break;
+    }
+    const name = `${first} ${last}`;
+    const faces = female ? SUB_WOMAN_FACES : SUB_MAN_FACES;
+    const title = String(room.title || "канал").trim() || "канал";
+    const about = String(room.about || "").trim();
+    return {
+      id: uid("sub"),
+      name,
+      handle: tgUniqueHandle(last, first),
+      status: "подписался недавно",
+      bio: `В канале «${title}».`,
+      prompt: `Тебя зовут ${name}. Ты подписался на канал «${title}».${about ? ` О канале: ${about}.` : ""} Пишешь коротко, как обычный подписчик, по теме канала. Не просишь адрес, телефон, школу и документы.`,
+      avatar: faces[Math.floor(Math.random() * faces.length)],
+      contact: false,
+      grown: true
+    };
+  }
+
+  function arriveSubscribers(room, count) {
+    const bag = tgBag();
+    const need = Math.max(0, Math.round(Number(count) || 0));
+    if (!room || !need) return;
+    room.members = room.members || [];
+    room.banned = room.banned || [];
+    room.grown = Array.isArray(room.grown) ? room.grown : [];
+    bag.roster = Array.isArray(bag.roster) ? bag.roster : [];
+    for (let i = 0; i < need; i += 1) {
+      const person = tgNewSubscriber(room);
+      bag.roster.push(person);
+      bag.chats[person.id] = bag.chats[person.id] || [];
+      if (!room.banned.includes(person.id) && !room.members.includes(person.id)) room.members.push(person.id);
+      room.grown.push(person.id);
+    }
+    persist();
+  }
+
+  function leaveSubscribers(room, count) {
+    const need = Math.max(0, Math.round(Number(count) || 0));
+    if (!room || !need) return;
+    room.grown = (Array.isArray(room.grown) ? room.grown : []).filter((id) => (room.members || []).includes(id));
+    for (let i = 0; i < need && room.grown.length; i += 1) {
+      const id = room.grown.pop();
+      room.members = (room.members || []).filter((item) => item !== id);
+      room.admins = (room.admins || []).filter((item) => item !== id);
+    }
+    persist();
   }
 
   function tgSettings(bag, room) {
@@ -3633,7 +4073,7 @@
     } else if (room.about) body.appendChild(el("p", "tg-about", room.about));
     body.appendChild(el("h3", "tg-settings-label", "Участники"));
     if (owner) {
-      const addPeople = el("button", "btn ghost", "Добавить");
+      const addPeople = el("button", "btn ghost tg-add-member", "Добавить");
       addPeople.type = "button";
       addPeople.addEventListener("click", () => { bag.screen = { type: "invite" }; Desk.paint("community"); });
       body.appendChild(addPeople);
@@ -3642,11 +4082,11 @@
       const person = id === "you" ? tgYou() : tgPerson(id);
       if (!person) return;
       if (id === "you" || !owner) {
-        body.appendChild(tgPersonRow(person, id === "you" && owner ? "владелец" : ""));
+        body.appendChild(tgMemberLine(bag, person, id === "you" && owner ? "владелец" : ""));
         return;
       }
       const admin = room.admins.includes(id);
-      body.appendChild(tgPersonRow(person, admin ? "админ" : "", [
+      body.appendChild(tgMemberLine(bag, person, admin ? "админ" : "", [
         [admin ? "Снять админа" : "Сделать админом", () => {
           room.admins = admin ? room.admins.filter((item) => item !== id) : room.admins.concat(id);
           tgReport(admin ? "unadmin" : "admin", { title: room.title, roomId: room.id, person: id });
@@ -3700,7 +4140,7 @@
     head.append(back, who);
     shell.appendChild(head);
     const body = el("div", "tg-people");
-    body.appendChild(el("p", "", "Галочка — человек уже в канале. Снять галочку — убрать."));
+    body.appendChild(el("p", "tg-invite-note", "Галочка — человек уже в канале. Снять галочку — убрать."));
     const banned = room.banned || [];
     tgBook(bag).forEach((person) => {
       if (banned.includes(person.id)) return;
@@ -3756,12 +4196,16 @@
       bio.addEventListener("input", () => { bag.profile.bio = bio.value; });
       form.append(name, user, bio);
     } else {
-      const known = bag.contacts.includes(id);
+      const person = tgPerson(id);
+      const known = person ? person.contact !== false : bag.contacts.includes(id);
       const blocked = bag.blocked.includes(id);
       form.append(
         tgTextButton("Написать", () => tgOpen(id)),
         tgTextButton(known ? "Убрать из контактов" : "Добавить в контакты", () => {
-          bag.contacts = known ? bag.contacts.filter((item) => item !== id) : bag.contacts.concat(id);
+          if (person) person.contact = !known;
+          bag.contacts = person && person.contact === false
+            ? (bag.contacts || []).filter((item) => item !== id)
+            : (bag.contacts || []).concat(id).filter((item, index, list) => list.indexOf(item) === index);
           Desk.paint("community");
         }),
         tgTextButton(blocked ? "Разблокировать" : "Заблокировать", () => {
@@ -3957,6 +4401,10 @@
       onSend({ text: field.value, file: attached, reply });
     });
     box.append(mentions, form);
+    if (bag.focusComposer === chatId) {
+      bag.focusComposer = "";
+      window.setTimeout(() => { if (field.isConnected) field.focus(); }, 30);
+    }
     return box;
   }
 
@@ -3993,7 +4441,8 @@
     const next = mine ? who.filter((id) => id !== "you") : who.concat("you");
     if (next.length) target.reactions[emoji] = next;
     else delete target.reactions[emoji];
-    tgRepaint();
+    persist();
+    tgTouchReacts(target);
   }
 
   function tgContext(event, target, items) {
@@ -4042,19 +4491,98 @@
     }, 0);
   }
 
+  function tgReachText(post) {
+    return `${tgCount(post.views || 0, "просмотр", "просмотра", "просмотров")} · ${tgCount(post.shares || 0, "пересылка", "пересылки", "пересылок")}`;
+  }
+
+  function tickReach() {
+    const bag = state.tg;
+    if (!bag || !Array.isArray(bag.communities)) return;
+    let moved = false;
+    bag.communities.forEach((room) => {
+      (room.posts || []).forEach((post) => {
+        const goal = post.reachGoal;
+        if (!goal || !goal.views) return;
+        const tau = Math.max(25, Math.min(100, 20 + goal.views * 0.55));
+        const elapsed = (Date.now() - (post.reachAt || Date.now())) / 1000;
+        const progress = Math.min(1, 1 - Math.exp(-elapsed / tau));
+        const least = new Set((post.comments || []).map((item) => item && item.who).filter(Boolean)).size;
+        let views = Math.round(goal.views * progress);
+        let shares = Math.round((goal.shares || 0) * progress);
+        if (views < least) views = least;
+        views = Math.max(post.views || 0, Math.min(goal.views, views));
+        shares = Math.max(post.shares || 0, Math.min(goal.shares || 0, shares));
+        if (post.views === views && post.shares === shares) return;
+        post.views = views;
+        post.shares = shares;
+        post.reactForViews = -1;
+        moved = true;
+        const node = document.querySelector(`[data-reach="${post.id}"]`);
+        if (node) node.textContent = tgReachText(post);
+        tgFillComments(room, post);
+      });
+    });
+    if (!moved) return;
+    bag.communities.forEach((room) => (room.posts || []).forEach((post) => {
+      if (!post.reachGoal) return;
+      tgCrowdReacts(post);
+      tgTouchReacts(post);
+    }));
+    persist();
+  }
+
+  function tgTouchReacts(target) {
+    if (!target || !target.id) return;
+    const row = document.querySelector(`[data-reacts="${target.id}"]`);
+    if (!row) return;
+    const log = row.closest(".tg-log");
+    const top = log ? log.scrollTop : 0;
+    const height = row.offsetHeight;
+    const above = log ? row.offsetTop < top : false;
+    tgFillReactRow(row, target);
+    if (!log || !above) return;
+    const grown = row.offsetHeight - height;
+    if (grown) log.scrollTop = top + grown;
+  }
+
   function tgReactRow(target) {
     if (!target.reactions) target.reactions = {};
     const row = el("div", "tg-reacts");
-    TG_REACTS.forEach((emoji) => {
+    if (target.id) row.dataset.reacts = target.id;
+    tgFillReactRow(row, target);
+    return row;
+  }
+
+  function tgFillReactRow(row, target) {
+    if (!target.reactions) target.reactions = {};
+    const parts = TG_REACTS.map((emoji) => {
       const who = target.reactions[emoji] || [];
-      if (!who.length) return;
-      const mine = who.includes("you");
-      const button = el("button", mine ? "on" : "", `${emoji} ${who.length}`);
+      const crowd = target.reactCrowd && target.reactCrowd[emoji] || 0;
+      return { emoji, who, count: who.length + crowd, mine: who.includes("you") };
+    }).filter((part) => part.count);
+    const sig = parts.map((part) => `${part.emoji}:${part.count}:${part.mine ? 1 : 0}`).join("|");
+    if (row.dataset.sig === sig) return row;
+    const shape = parts.map((part) => part.emoji).join("");
+    if (row.dataset.shape === shape && row.childElementCount === parts.length) {
+      parts.forEach((part, index) => {
+        const button = row.children[index];
+        if (!button) return;
+        button.textContent = `${part.emoji} ${part.count}`;
+        button.classList.toggle("on", part.mine);
+      });
+      row.dataset.sig = sig;
+      return row;
+    }
+    row.dataset.sig = sig;
+    row.dataset.shape = shape;
+    row.replaceChildren();
+    parts.forEach((part) => {
+      const button = el("button", part.mine ? "on" : "", `${part.emoji} ${part.count}`);
       button.type = "button";
-      button.title = who.map((id) => (tgActor(id) || {}).name).filter(Boolean).join(", ");
+      button.title = part.who.map((id) => (tgActor(id) || {}).name).filter(Boolean).join(", ");
       button.addEventListener("click", (event) => {
         event.stopPropagation();
-        tgToggleReact(target, emoji);
+        tgToggleReact(target, part.emoji);
       });
       row.appendChild(button);
     });
@@ -4065,7 +4593,11 @@
     const bag = tgBag();
     const act = spec.act || "create";
     const actor = tgPerson(spec.who) || { name: spec.name || "Сообщество", avatar: "" };
-    const toast = (text, place) => tgNotice(place || null, actor.name, text, actor.avatar);
+    const toast = (text, place) => {
+      const channel = place && (bag.communities || []).some((room) => room.id === place.open);
+      if (!place || channel) return;
+      tgNotice(place, actor.name, text, actor.avatar);
+    };
     const targetName = spec.person === "you" ? (tgYou().name || "игрока") : ((tgPerson(spec.person) || {}).name || "участника");
     if (act === "dm") {
       const text = String(spec.text || "").trim();
@@ -4104,13 +4636,18 @@
         player: yours
       };
       const text = String(spec.text || "").trim();
+      let seeded = null;
       if (text || spec.file) {
-        room.posts.push({ id: uid("p"), author: spec.who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, comments: [] });
+        seeded = { id: uid("p"), author: spec.who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, comments: [] };
+        room.posts.push(seeded);
         room.active = Date.now();
       }
       bag.communities.unshift(room);
       bag.open = room.id;
       tgRepaint();
+      if (seeded && window.NORD_PLAY && window.Stage1 && typeof Stage1.scoreChannelPost === "function") {
+        Stage1.scoreChannelPost({ title: room.title, roomId: room.id, postId: seeded.id, text });
+      }
       toast(text || room.title, { open: room.id });
       return room.id;
     }
@@ -4124,6 +4661,7 @@
     if (act === "post" || act === "comment") {
       const text = String(spec.text || "").trim();
       if (!text && !spec.file) return room.id;
+      if ((room.banned || []).includes(spec.who)) return room.id;
       if (act === "comment") {
         const post = (room.posts || []).slice().sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
         if (!post) {
@@ -4131,15 +4669,20 @@
           return "";
         }
         post.comments = post.comments || [];
-        post.comments.push({ id: uid("c"), who: spec.who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, reply: null });
+        const comment = { id: uid("c"), who: spec.who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, reply: null };
+        post.comments.push(comment);
         room.active = Date.now();
-        tgRepaint();
+        tgNoteComment(room, post, comment);
         toast(text || (spec.file && spec.file.name) || "Комментарий", { open: room.id, postId: post.id });
         return room.id;
       }
       room.posts = room.posts || [];
-      room.posts.push({ id: uid("p"), author: spec.who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, comments: [] });
+      const post = { id: uid("p"), author: spec.who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, comments: [] };
+      room.posts.push(post);
       room.active = Date.now();
+      if (window.NORD_PLAY && window.Stage1 && typeof Stage1.scoreChannelPost === "function") {
+        Stage1.scoreChannelPost({ title: room.title, roomId: room.id, postId: post.id, text });
+      }
       tgRepaint();
       toast(text || (spec.file && spec.file.name) || room.title, { open: room.id });
       return room.id;
@@ -4199,20 +4742,24 @@
         return true;
       }));
       if (found) {
-        found.post.comments.push({ id: uid("c"), who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, reply: null });
+        if ((found.room.banned || []).includes(who)) return "";
+        const comment = { id: uid("c"), who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, reply: null };
+        found.post.comments.push(comment);
         found.room.active = Date.now();
-        tgRepaint();
-        toast({ open: found.room.id, postId: found.post.id });
+        tgNoteComment(found.room, found.post, comment);
         return spec.postId;
       }
+      if (spec.commentOnly) return "";
     }
     const room = (bag.communities || []).find((item) => item.id === spec.room);
     if (room) {
       const post = { id: uid("p"), author: who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, comments: [] };
       room.posts.push(post);
       room.active = Date.now();
+      if (window.NORD_PLAY && window.Stage1 && typeof Stage1.scoreChannelPost === "function") {
+        Stage1.scoreChannelPost({ title: room.title, roomId: room.id, postId: post.id, text });
+      }
       tgRepaint();
-      toast({ open: room.id });
       return post.id;
     }
     const chatId = spec.room;
@@ -6214,6 +6761,6 @@
   }
 
   if (window.Desk) window.Desk.sms = pushSms;
-  window.Workplace = { paint, dress, boot, openChannel, changeGroup, applyLevelChannels, channelTitle, tgUnread, communitySay, communityApply, openCommunity: tgFocus, sms: pushSms };
+  window.Workplace = { paint, dress, boot, openChannel, changeGroup, applyLevelChannels, channelTitle, tgUnread, communitySay, communityApply, openCommunity: tgFocus, sms: pushSms, arriveSubscribers, leaveSubscribers, fillComments: tgFillComments, tickReach };
   boot();
 }());
