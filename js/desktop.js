@@ -268,7 +268,7 @@ function facePicker(onPick) {
 }
 
 function tick() {
-  const now = new Date();
+  const now = window.NORD_PLAY && window.Stage1 && typeof Stage1.gameDate === "function" ? Stage1.gameDate() : new Date();
   document.getElementById("clock").textContent = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" }).format(now);
   document.getElementById("date").textContent = new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", month: "short" }).format(now);
 }

@@ -110,8 +110,249 @@
     return ins.some(arrived);
   }
 
+  function readOrigin(settings) {
+    const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(settings && settings.startDate || "").trim());
+    const time = /^(\d{2}):(\d{2})$/.exec(String(settings && settings.startTime || "").trim() || "09:00");
+    if (date && time) {
+      const stamp = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3]), Number(time[1]), Number(time[2]), 0, 0);
+      if (!Number.isNaN(stamp.getTime())) return stamp.getTime();
+    }
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 0, 0, 0).getTime();
+  }
+
+  function gameNow() {
+    const origin = state.stage && state.stage.gameOrigin;
+    return (origin || readOrigin(levelSettings())) + clock.now * 1000;
+  }
+
+  function gameDate() {
+    return new Date(gameNow());
+  }
+
+  function hourTable(card) {
+    const grid = card && card.hours;
+    if (!Array.isArray(grid) || grid.length !== 7) return null;
+    if (!grid.every((row) => Array.isArray(row) && row.length === 24)) return null;
+    return grid;
+  }
+
+  function effectiveSeconds(span, custom) {
+    const seconds = Math.max(0, Number(span) || 0);
+    const table = window.NordPostHours;
+    if (!seconds || !table || typeof table.factor !== "function") return seconds;
+    const end = gameNow();
+    let cursor = end - seconds * 1000;
+    let total = 0;
+    while (cursor < end) {
+      const date = new Date(cursor);
+      const next = new Date(date);
+      next.setMinutes(0, 0, 0);
+      next.setHours(date.getHours() + 1);
+      const chunkEnd = Math.min(end, next.getTime());
+      total += ((chunkEnd - cursor) / 1000) * table.factor(date, custom);
+      cursor = chunkEnd;
+    }
+    return total;
+  }
+
   function stamp() {
-    return new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" }).format(new Date());
+    return new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" }).format(gameDate());
+  }
+
+  function paintGameClock() {
+    const node = document.getElementById("clock");
+    const date = document.getElementById("date");
+    if (!node || !date) return;
+    const when = gameDate();
+    node.textContent = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" }).format(when);
+    date.textContent = new Intl.DateTimeFormat("ru-RU", { weekday: "short", day: "numeric", month: "short" }).format(when);
+  }
+
+  function holdChatter(step) {
+    const scenes = state.stage && state.stage.scenes;
+    if (!scenes) return;
+    Object.keys(scenes).forEach((id) => {
+      const bag = scenes[id];
+      if (bag && bag.talkAt) bag.talkAt += step;
+    });
+  }
+
+  function skipGame(totalMinutes) {
+    const minutes = Math.max(1, Math.min(23 * 60 + 59, Math.round(totalMinutes)));
+    const step = minutes * 60;
+    clock.now += step;
+    holdChatter(step);
+    settle();
+    tickChannelLife(step);
+    if (window.Workplace && Workplace.tickReach) Workplace.tickReach(step);
+    if (window.Workplace && Workplace.tickPolls) Workplace.tickPolls(step);
+    tickTimeScenes();
+    paintGameClock();
+    persist();
+  }
+
+  let rushing = false;
+
+  function runClock() {
+    if (clock.timer || ended) return;
+    clock.timer = window.setInterval(() => {
+      clock.now += 1;
+      settle();
+      releaseWaitingPosts();
+      tickChannelLife();
+      if (window.Workplace && Workplace.tickReach) Workplace.tickReach(1);
+      if (window.Workplace && Workplace.tickPolls) Workplace.tickPolls(1);
+      tickTalkScenes();
+      tickTimeScenes();
+      paintGameClock();
+    }, 1000);
+  }
+
+  function pauseClock() {
+    if (!clock.timer) return;
+    window.clearInterval(clock.timer);
+    clock.timer = 0;
+  }
+
+  function rushClock(totalMinutes) {
+    if (rushing) return;
+    rushing = true;
+    const minutes = Math.max(1, Math.min(23 * 60 + 59, Math.round(totalMinutes)));
+    const span = minutes * 60;
+    const from = gameNow();
+    const coastDur = 2;
+    const decelDur = 4.5;
+    const coastGame = Math.min(coastDur, span * 0.25);
+    const rushDur = Math.min(1.8, Math.max(0.75, 0.35 + Math.log2(span) * 0.12));
+    const ahead = span - coastGame;
+    const vr = Math.max(1, (ahead - decelDur / 2) / (rushDur + decelDur / 2));
+    const layer = document.createElement("div");
+    layer.className = "time-rush";
+    const time = document.createElement("b");
+    const date = document.createElement("span");
+    layer.append(time, date);
+    document.body.appendChild(layer);
+    const timeFmt = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const dateFmt = new Intl.DateTimeFormat("ru-RU", { weekday: "long", day: "numeric", month: "long" });
+    const paintAt = (ms) => {
+      const when = new Date(ms);
+      time.textContent = timeFmt.format(when);
+      date.textContent = dateFmt.format(when);
+    };
+    const advanced = (elapsed) => {
+      if (elapsed <= rushDur) return vr * elapsed;
+      if (elapsed <= rushDur + decelDur) {
+        const u = (elapsed - rushDur) / decelDur;
+        const integ = u * u * u - 0.5 * u * u * u * u;
+        return vr * rushDur + vr * u * decelDur + (1 - vr) * decelDur * integ;
+      }
+      return ahead + Math.min(coastDur, elapsed - rushDur - decelDur);
+    };
+    paintAt(from);
+    pauseClock();
+    const started = performance.now();
+    const frame = (now) => {
+      const elapsed = (now - started) / 1000;
+      if (elapsed < rushDur + decelDur + coastDur) {
+        paintAt(from + advanced(elapsed) * 1000);
+        window.requestAnimationFrame(frame);
+        return;
+      }
+      paintAt(from + span * 1000);
+      skipGame(minutes);
+      window.setTimeout(() => {
+        layer.classList.add("out");
+        window.setTimeout(() => {
+          layer.remove();
+          rushing = false;
+          runClock();
+        }, 240);
+      }, 280);
+    };
+    window.requestAnimationFrame(frame);
+  }
+
+  function openSkip() {
+    const old = document.getElementById("timeSkip");
+    if (old) {
+      old.remove();
+      return;
+    }
+    if (ended) return;
+    const panel = document.createElement("form");
+    panel.id = "timeSkip";
+    panel.className = "time-skip";
+    const title = document.createElement("b");
+    title.textContent = "Перемотать вперёд";
+    const row = document.createElement("div");
+    row.className = "time-skip-row";
+    const hours = document.createElement("input");
+    hours.type = "number";
+    hours.min = "0";
+    hours.max = "23";
+    hours.value = "0";
+    hours.setAttribute("aria-label", "Часы");
+    const minutes = document.createElement("input");
+    minutes.type = "number";
+    minutes.min = "0";
+    minutes.max = "59";
+    minutes.value = "1";
+    minutes.setAttribute("aria-label", "Минуты");
+    const hourLabel = document.createElement("label");
+    hourLabel.append(document.createTextNode("Часы"), hours);
+    const minuteLabel = document.createElement("label");
+    minuteLabel.append(document.createTextNode("Минуты"), minutes);
+    row.append(hourLabel, minuteLabel);
+    const note = document.createElement("p");
+    note.textContent = "От 1 минуты до 23 часов 59 минут. Задержки схемы и жизнь канала сдвинутся вместе с часами.";
+    const actions = document.createElement("div");
+    actions.className = "time-skip-actions";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "ghost";
+    cancel.textContent = "Отмена";
+    const go = document.createElement("button");
+    go.type = "submit";
+    go.textContent = "Перемотать";
+    const total = () => {
+      const h = Math.max(0, Math.min(23, Math.round(Number(hours.value) || 0)));
+      const m = Math.max(0, Math.min(59, Math.round(Number(minutes.value) || 0)));
+      return h * 60 + m;
+    };
+    const paintGo = () => { go.disabled = total() < 1; };
+    hours.addEventListener("input", paintGo);
+    minutes.addEventListener("input", paintGo);
+    paintGo();
+    cancel.addEventListener("click", () => panel.remove());
+    panel.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const chosen = total();
+      if (chosen < 1) return;
+      panel.remove();
+      rushClock(chosen);
+    });
+    actions.append(cancel, go);
+    panel.append(title, row, note, actions);
+    document.body.appendChild(panel);
+    hours.focus();
+  }
+
+  function bindClockSkip() {
+    const box = document.querySelector("footer .clock");
+    if (!box || box.dataset.skip) return;
+    box.dataset.skip = "1";
+    box.tabIndex = 0;
+    box.setAttribute("role", "button");
+    box.setAttribute("aria-label", "Перемотать игровое время");
+    const open = () => openSkip();
+    box.addEventListener("click", open);
+    box.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        open();
+      }
+    });
   }
 
   function deliver(node) {
@@ -1184,7 +1425,7 @@
     const commenters = new Set((post.comments || []).map((item) => item && item.who).filter(Boolean)).size;
     const views = Math.max(commenters, Math.round(subs * lifePercent(card.viewShare)));
     const shares = Math.round(views * lifePercent(sharePercent));
-    if (!post.reachAt) post.reachAt = Date.now();
+    if (!post.reachAt) post.reachAt = gameNow();
     post.reachGoal = { views, shares };
     if (typeof post.views !== "number") post.views = Math.min(views, commenters);
     if (typeof post.shares !== "number") post.shares = 0;
@@ -1231,19 +1472,40 @@
     });
   }
 
+  function notePoll(card, room, post, bucketId) {
+    if (!post || !post.poll) return;
+    const row = lifeState(card, room);
+    const windowSeconds = Math.max(0, lifeNum(card.pollWindow, 300));
+    if (windowSeconds && row.pollAt && clock.now - row.pollAt < windowSeconds) shiftLevel(card, room, lifeNum(card.pollPace, -0.5));
+    row.pollAt = clock.now;
+    let share = lifeNum(card.pollAnswer, 40);
+    const bucket = bucketId && bucketId !== "repeat" ? lifeBucket(card, "poll", bucketId) : null;
+    if (bucket) {
+      const name = bucketId === "good" ? "хороший" : bucketId === "bad" ? "негативный" : "нейтральный";
+      applyLifeScales(bucket, `Жизнь канала · опрос · ${name}`);
+      shiftLevel(card, room, bucket.level);
+      share = lifeNum(bucket.share, share);
+    }
+    if (window.Workplace && Workplace.planPoll) Workplace.planPoll(room.id, post.id, bucketId || "", share);
+  }
+
   function scoreChannelPost(info) {
     const room = roomById(info && info.roomId);
     const card = lifeCardFor(room);
     const posts = (room && room.posts) || [];
     const post = (info && info.postId && posts.find((item) => item.id === info.postId)) || posts[posts.length - 1];
-    if (!card || !room || !post || post.scored) return;
+    if (!room || !post || post.scored) return;
+    if (!card) {
+      if (post.poll && window.Workplace && Workplace.planPoll) Workplace.planPoll(room.id, post.id, "", 40);
+      return;
+    }
     post.scored = true;
     const text = String((info && info.text) || post.text || "").trim();
     lifeState(card, room);
     if (typeof post.views !== "number") stampReach(card, room, post, 0);
     const prior = posts.filter((item) => item !== post).slice(-4).map((item) => String(item.text || "").trim()).filter(Boolean);
     const packed = `${channelBrief(room)}\n\nНовый пост:\n${text}`;
-    const options = lifeOptions(card, "post").map((item) => ({ id: item.id, about: item.about }));
+    const options = lifeOptions(card, post.poll ? "poll" : "post").map((item) => ({ id: item.id, about: item.about }));
     const repeatAbout = String(card.repeatAbout || "").trim();
     if (repeatAbout && lifeRepeats(text, prior)) {
       const sample = prior.map((item) => item.slice(0, 80)).join(" / ");
@@ -1251,14 +1513,17 @@
     }
     const finish = (id) => {
       if (!lifeCardFor(room)) return;
+      if (post.poll) {
+        notePoll(card, room, post, id);
+        return;
+      }
       const row = lifeState(card, room);
       if (id === "repeat") {
         const bucket = card.repeat || {};
         applyLifeScales(bucket, "Жизнь канала · повтор поста");
         shiftLevel(card, room, bucket.level);
         stampReach(card, room, post, bucket.share);
-        return;
-      }
+      } else {
       const bucket = lifeBucket(card, "post", id);
       if (bucket) {
         const name = id === "good" ? "хороший" : id === "bad" ? "негативный" : "нейтральный";
@@ -1272,9 +1537,8 @@
           if (recent) shiftLevel(card, room, card.paceLevel);
         }
         stampReach(card, room, post, bucket.share);
-        return;
+      } else stampReach(card, room, post, 0);
       }
-      stampReach(card, room, post, 0);
     };
     if (!text || !options.length || !window.NordAI || !NordAI.enabled()) {
       finish("");
@@ -1303,7 +1567,8 @@
     });
   }
 
-  function tickChannelLife() {
+  function tickChannelLife(seconds) {
+    const span = Math.max(1, Math.round(Number(seconds) || 1));
     const rooms = communityRooms();
     if (!rooms.length || !lifeCards().length) return;
     let changed = false;
@@ -1312,7 +1577,7 @@
       if (!card) return;
       const row = lifeState(card, room);
       const perLevel = lifeNum(card.perLevel, 0);
-      row.pool = (Number(row.pool) || 0) + (row.level * perLevel) / 60;
+      row.pool = (Number(row.pool) || 0) + ((row.level * perLevel) / 60) * effectiveSeconds(span, hourTable(card));
       let subs = Math.max(0, Math.round(lifeNum(room.subscribers, 0)));
       const before = subs;
       while (row.pool >= 1) {
@@ -1338,7 +1603,7 @@
               row.ignores[comment.id] = true;
               return;
             }
-            if (Date.now() - (comment.ts || Date.now()) < ignoreSeconds * 1000) return;
+            if (gameNow() - (comment.ts || gameNow()) < ignoreSeconds * 1000) return;
             row.ignores[comment.id] = true;
             row.tone = "проигнорировал комментарий";
             shiftLevel(card, room, card.ignoreLevel);
@@ -1422,6 +1687,7 @@
     if (!state.stage) state.stage = { portalIn: false, password: "", login: "", sessionsKilled: false };
     state.stage.portalIn = settings.portalStart === true;
     state.stage.communityIn = settings.communityStart === true;
+    state.stage.gameOrigin = readOrigin(settings);
     if (!state.vpn) state.vpn = { code: "", on: false };
     if (settings.vpnCodeSet === true) {
       state.vpn.code = vpnCode();
@@ -2511,19 +2777,15 @@
     if (state.stage && !String(state.stage.password || "").trim()) state.stage.password = portalPassword();
     vpnSeen = !!(state.vpn && state.vpn.on);
     clock.now = 0;
+    if (!state.stage) state.stage = {};
+    if (!state.stage.gameOrigin) state.stage.gameOrigin = readOrigin(levelSettings());
+    bindClockSkip();
+    paintGameClock();
     fireExact("pc", (item) => (item.act || "boot") === "boot", true);
     refreshTasks();
     settle();
     if (ended) return;
-    clock.timer = window.setInterval(() => {
-      clock.now += 1;
-      settle();
-      releaseWaitingPosts();
-      tickChannelLife();
-      if (window.Workplace && Workplace.tickReach) Workplace.tickReach();
-      tickTalkScenes();
-      tickTimeScenes();
-    }, 1000);
+    runClock();
   }
 
   window.Stage1 = {
@@ -2555,6 +2817,10 @@
     channelAside,
     channelCrowd,
     scoreChannelPost,
+    gameNow,
+    effectiveSeconds,
+    lifeHours(room) { return hourTable(lifeCardFor(room)); },
+    gameDate,
     onSent,
     note() { return ""; },
     sync,

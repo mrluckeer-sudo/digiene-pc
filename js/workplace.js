@@ -41,8 +41,13 @@
     return { name: name || "Вы", email };
   }
 
+  function gameMs() {
+    if (window.NORD_PLAY && window.Stage1 && typeof Stage1.gameNow === "function") return Stage1.gameNow();
+    return Date.now();
+  }
+
   function nowStamp() {
-    return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date());
+    return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(gameMs()));
   }
 
   function seedNodes() {
@@ -1992,7 +1997,7 @@
         author: post.author === "you" || ids.has(post.author) ? post.author : people[0].id,
         text: String(post.text || "").trim(),
         at: "",
-        ts: Date.now() - (list.length - 1 - postIndex) * 60000,
+        ts: gameMs() - (list.length - 1 - postIndex) * 60000,
         file: null,
         reactions: {},
         comments: []
@@ -2183,7 +2188,7 @@
 
   function tgSystem(bag, text) {
     const lines = bag.chats["tg-service"] || (bag.chats["tg-service"] = []);
-    lines.push({ id: uid("sys"), who: "service", text, at: nowStamp(), ts: Date.now(), reactions: {} });
+    lines.push({ id: uid("sys"), who: "service", text, at: nowStamp(), ts: gameMs(), reactions: {} });
     return lines;
   }
 
@@ -3225,7 +3230,7 @@
       who: "you",
       text,
       at: nowStamp(),
-      ts: Date.now(),
+      ts: gameMs(),
       file: payload.file || null,
       reply: payload.reply || null,
       forward: payload.forward || null,
@@ -3358,10 +3363,26 @@
     });
   }
 
-  function tgVoice(chatId, people, history, deliver, slow) {
-    const base = slow ? 1400 : 350;
-    const step = slow ? 1600 : 700;
-    const hold = slow ? 900 : 0;
+  function roomHours(room) {
+    if (!room || !window.NORD_PLAY || !window.Stage1 || typeof Stage1.lifeHours !== "function") return null;
+    return Stage1.lifeHours(room);
+  }
+
+  function hourPace(room) {
+    if (!window.NORD_PLAY || !window.NordPostHours || !window.Stage1 || typeof Stage1.gameDate !== "function") return 1;
+    return NordPostHours.factor(Stage1.gameDate(), roomHours(room));
+  }
+
+  function paceSeconds(span, hours) {
+    if (window.NORD_PLAY && window.Stage1 && typeof Stage1.effectiveSeconds === "function") return Stage1.effectiveSeconds(span, hours);
+    return Math.max(0, Number(span) || 0);
+  }
+
+  function tgVoice(chatId, people, history, deliver, slow, room) {
+    const pace = slow ? hourPace(room) : 1;
+    const base = Math.round((slow ? 1400 : 350) / pace);
+    const step = Math.round((slow ? 1600 : 700) / pace);
+    const hold = slow ? Math.round(900 / pace) : 0;
     people.forEach((person, index) => {
       const direct = !!(tgPerson(chatId) && !(tgBag().groups || []).some((group) => group.id === chatId));
       window.setTimeout(() => {
@@ -3397,7 +3418,7 @@
       if (text) {
         bag.chats[chatId] = bag.chats[chatId] || [];
         bag.chats[chatId].push({
-          id: uid("m"), who: speaker.id, text, at: nowStamp(), ts: Date.now(),
+          id: uid("m"), who: speaker.id, text, at: nowStamp(), ts: gameMs(),
           reply: tgAnswerQuote(line), reactions: {}
         });
         if (bag.open === chatId && !bag.screen) bag.seen[chatId] = bag.chats[chatId].length;
@@ -3432,18 +3453,18 @@
       let comment = null;
       if (text) {
         comment = {
-          id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: Date.now(),
+          id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: gameMs(),
           reply: tgQuestion(post.text) ? tgQuoteOf(post) : null,
           reactions: {}
         };
         post.comments.push(comment);
-        room.active = Date.now();
+        room.active = gameMs();
       }
       tgTouchReacts(post);
       if (comment) tgNoteComment(room, post, comment);
       if (comment) tgFollowTalk(room, post, comment, crowd);
       else { post.filling = false; talkBusy = false; }
-    }, true);
+    }, true, room);
   }
 
   function tgTalkCap(crowd, post) {
@@ -3484,16 +3505,16 @@
       let comment = null;
       if (text) {
         comment = {
-          id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: Date.now(),
+          id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: gameMs(),
           reply: tgQuoteOf(line), reactions: {}
         };
         post.comments.push(comment);
-        room.active = Date.now();
+        room.active = gameMs();
       }
       tgTouchReacts(line);
       if (comment) tgNoteComment(room, post, comment);
       stop();
-    }, true);
+    }, true, room);
   }
 
   let talkBusy = false;
@@ -3535,18 +3556,18 @@
         tgStampReact(post, speaker.id, emoji);
         if (text) {
           post.comments.push({
-            id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: Date.now(),
+            id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: gameMs(),
             reply: tgQuestion(post.text) ? tgQuoteOf(post) : null,
             reactions: {}
           });
-          room.active = Date.now();
+          room.active = gameMs();
         }
         post.filling = false;
         talkBusy = false;
         tgTouchReacts(post);
         const made = text ? post.comments[post.comments.length - 1] : null;
         if (made) tgNoteComment(room, post, made);
-      }, true);
+      }, true, room);
       return;
     }
     talkBusy = true;
@@ -3570,16 +3591,16 @@
       let comment = null;
       if (text) {
         comment = {
-          id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: Date.now(),
+          id: uid("c"), who: speaker.id, text, at: nowStamp(), ts: gameMs(),
           reply: tgAnswerQuote(line) || tgQuoteOf(line), reactions: {}
         };
         post.comments.push(comment);
-        room.active = Date.now();
+        room.active = gameMs();
       }
       tgTouchReacts(line);
       if (comment) tgNoteComment(room, post, comment);
       if (comment) tgFollowTalk(room, post, comment, crowd);
-    }, true);
+    }, true, room);
   }
 
   function tgCanAnswer(post, crowd) {
@@ -3665,16 +3686,213 @@
     if (!posts.length) log.appendChild(el("p", "tg-empty", "Постов пока нет."));
     posts.forEach((post) => log.appendChild(tgPostCard(bag, room, post)));
     wrap.appendChild(log);
-    if (admin) wrap.appendChild(tgComposer(bag, room.id, "Новый пост", tgMentionList(room.members), (payload) => tgPublish(room, payload)));
+    if (admin && bag.pollEdit === room.id) wrap.appendChild(tgPollForm(bag, room));
+    else if (admin) wrap.appendChild(tgComposer(bag, room.id, "Новый пост", tgMentionList(room.members), (payload) => tgPublish(room, payload), () => {
+      bag.pollEdit = room.id;
+      bag.pollDraft = { question: "", about: "", multiple: false, options: ["", ""] };
+      Desk.paint("community");
+    }));
     return wrap;
   }
 
+  function pollHash(text) {
+    let hash = 0;
+    const source = String(text || "");
+    for (let i = 0; i < source.length; i += 1) hash = (hash * 33 + source.charCodeAt(i)) >>> 0;
+    return hash;
+  }
+
+  function pollBody(post) {
+    const poll = post && post.poll;
+    if (!poll) return post && post.text || "";
+    const lines = [poll.question || post.text || ""];
+    if (poll.about) lines.push(poll.about);
+    lines.push(`Варианты: ${poll.options.map((item) => item.text).join("; ")}`);
+    return lines.filter(Boolean).join("\n");
+  }
+
+  function pollRoster(room) {
+    const ids = [];
+    const push = (id) => {
+      if (!id || id === "you" || ids.includes(id) || !tgAllowed(room, id) || !tgActor(id)) return;
+      ids.push(id);
+    };
+    push(room.owner);
+    (room.members || []).forEach(push);
+    return ids;
+  }
+
+  function pollPick(weights, hash) {
+    let roll = (hash % 10000) / 10000;
+    for (let i = 0; i < weights.length; i += 1) {
+      roll -= weights[i];
+      if (roll <= 0) return i;
+    }
+    return Math.max(0, weights.length - 1);
+  }
+
+  function planPoll(roomId, postId, bucketId, share) {
+    const bag = state.tg;
+    const room = bag && (bag.communities || []).find((item) => item.id === roomId);
+    const post = room && (room.posts || []).find((item) => item.id === postId);
+    const poll = post && post.poll;
+    if (!poll || poll.planned) return;
+    poll.planned = true;
+    const options = poll.options || [];
+    const count = options.length;
+    if (!count) return;
+    const people = pollRoster(room).sort((a, b) => pollHash(a + post.id) - pollHash(b + post.id));
+    const percent = Math.min(100, Math.max(0, Number(share) || 0));
+    const voters = people.slice(0, Math.round(people.length * percent / 100));
+    const lead = pollHash(`${post.id}:${poll.question}`) % count;
+    let second = (lead + 1) % count;
+    if (count > 2) second = (lead + 1 + pollHash(post.id) % (count - 1)) % count;
+    if (second === lead) second = (lead + 1) % count;
+    const weights = Array(count).fill(0);
+    if (bucketId === "good") {
+      weights[lead] = count === 1 ? 1 : 0.7;
+      if (count > 1) weights[second] = 0.2;
+      const rest = count > 2 ? 0.1 / (count - 2) : 0;
+      weights.forEach((value, index) => { if (!value) weights[index] = rest; });
+    } else if (bucketId === "bad" || bucketId === "repeat") {
+      weights.fill(1 / count);
+    } else {
+      weights.fill(count ? 0.7 / count : 0);
+      weights[lead] += 0.3;
+    }
+    const now = gameMs();
+    poll.queue = voters.map((who, index) => {
+      const primary = pollPick(weights, pollHash(who + post.id));
+      const chosen = [options[primary].id];
+      if (poll.multiple && count > 1 && pollHash(`${who}x${post.id}`) % 3 !== 0) {
+        const rest = weights.map((value, index) => index === primary ? 0 : value);
+        const sum = rest.reduce((total, value) => total + value, 0);
+        const extra = pollPick(rest.map((value) => sum ? value / sum : 0), pollHash(`${who}y${post.id}`));
+        if (options[extra] && extra !== primary) chosen.push(options[extra].id);
+      }
+      return { who, optionIds: chosen, left: 3 + index * 2.4 + (pollHash(who) % 5) * 0.35 };
+    });
+    persist();
+  }
+
+  function tickPolls(seconds) {
+    const bag = state.tg;
+    if (!bag || !Array.isArray(bag.communities)) return;
+    const step = Math.max(0, Math.round(Number(seconds) || 1));
+    const now = gameMs();
+    bag.communities.forEach((room) => {
+      const gain = paceSeconds(step, roomHours(room));
+      (room.posts || []).forEach((post) => {
+        const poll = post.poll;
+        if (!poll || !Array.isArray(poll.queue) || !poll.queue.length) return;
+        let moved = false;
+        poll.queue = poll.queue.filter((item) => {
+          if (!item) return false;
+          if (item.left == null) item.left = Math.max(0, ((item.at || now) - now) / 1000);
+          item.left -= gain;
+          if (item.left > 0) return true;
+          if (!tgAllowed(room, item.who)) return false;
+          (item.optionIds || []).forEach((id) => {
+            const option = (poll.options || []).find((entry) => entry.id === id);
+            if (!option) return;
+            option.votes = option.votes || [];
+            if (option.votes.includes(item.who)) return;
+            option.votes.push(item.who);
+            moved = true;
+          });
+          return false;
+        });
+        if (moved) {
+          persist();
+          tgTouchPoll(post);
+        }
+      });
+    });
+  }
+
+  function pollReady(draft) {
+    const options = (draft && draft.options || []).map((item) => String(item || "").trim()).filter(Boolean);
+    return !!String(draft && draft.question || "").trim() && options.length >= 2;
+  }
+
+  function tgPollForm(bag, room) {
+    const draft = bag.pollDraft || { question: "", about: "", multiple: false, options: ["", ""] };
+    bag.pollDraft = draft;
+    const form = el("form", "tg-poll-form");
+    const question = document.createElement("textarea");
+    question.rows = 2;
+    question.placeholder = "Текст вопроса";
+    question.value = draft.question || "";
+    const about = document.createElement("textarea");
+    about.rows = 2;
+    about.placeholder = "Описание, если нужно";
+    about.value = draft.about || "";
+    const options = el("div", "tg-poll-options");
+    draft.options.forEach((value, index) => {
+      const row = el("div", "tg-poll-option");
+      const input = document.createElement("input");
+      input.placeholder = `Вариант ${index + 1}`;
+      input.value = value || "";
+      input.addEventListener("input", () => { draft.options[index] = input.value; sync(); });
+      row.appendChild(input);
+      if (draft.options.length > 2) {
+        const remove = el("button", "", "×");
+        remove.type = "button";
+        remove.setAttribute("aria-label", "Убрать вариант");
+        remove.addEventListener("click", () => {
+          draft.options.splice(index, 1);
+          Desk.paint("community");
+        });
+        row.appendChild(remove);
+      }
+      options.appendChild(row);
+    });
+    const add = el("button", "tg-poll-add", "Добавить вариант");
+    add.type = "button";
+    add.hidden = draft.options.length >= 10;
+    add.addEventListener("click", () => {
+      if (draft.options.length >= 10) return;
+      draft.options.push("");
+      Desk.paint("community");
+    });
+    const multi = el("label", "tg-poll-multi");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = !!draft.multiple;
+    box.addEventListener("change", () => { draft.multiple = box.checked; });
+    multi.append(box, document.createTextNode("Несколько ответов"));
+    const hint = el("p", "", "Если включено, каждый участник может выбрать больше одного варианта.");
+    const actions = el("div", "tg-poll-actions");
+    const cancel = el("button", "ghost", "Отмена");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => { bag.pollEdit = ""; Desk.paint("community"); });
+    const publish = el("button", "primary", "Опубликовать");
+    publish.type = "submit";
+    const sync = () => { publish.disabled = !pollReady(draft); };
+    question.addEventListener("input", () => { draft.question = question.value; sync(); });
+    about.addEventListener("input", () => { draft.about = about.value; sync(); });
+    sync();
+    actions.append(cancel, publish);
+    form.append(question, about, options, add, multi, hint, actions);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const labels = draft.options.map((item) => String(item || "").trim()).filter(Boolean).slice(0, 10);
+      const title = String(draft.question || "").trim();
+      if (!title || labels.length < 2) return;
+      bag.pollEdit = "";
+      bag.pollDraft = null;
+      tgPublish(room, { poll: { question: title, about: draft.about, multiple: !!draft.multiple, options: labels } });
+    });
+    return form;
+  }
+
   function tgPublish(room, payload) {
-    const text = String(payload.text || "").trim();
+    const poll = payload.poll || null;
+    const text = poll ? String(poll.question || "").trim() : String(payload.text || "").trim();
     if (!text && !payload.file) return;
     const bag = tgBag();
-    const now = Date.now();
-    room.posts.push({
+    const now = gameMs();
+    const post = {
       id: uid("p"),
       author: "you",
       text,
@@ -3683,15 +3901,26 @@
       file: payload.file || null,
       reactions: {},
       comments: []
-    });
+    };
+    if (poll) {
+      post.poll = {
+        question: text,
+        about: String(poll.about || "").trim(),
+        multiple: !!poll.multiple,
+        options: (poll.options || []).map((label) => ({ id: uid("o"), text: String(label || "").trim(), votes: [] })).filter((item) => item.text),
+        queue: [],
+        planned: false
+      };
+    }
+    room.posts.push(post);
     room.active = now;
     bag.feedFollow = true;
     bag.drafts[room.id] = "";
     bag.attach = null;
     bag.seen[room.id] = room.posts.length;
-    const post = room.posts[room.posts.length - 1];
     tgRepaint();
-    tgReport("post", { title: room.title, roomId: room.id, postId: post.id, text: post.text, files: post.file && post.file.id ? [post.file.id] : [] });
+    tgReport("post", { title: room.title, roomId: room.id, postId: post.id, text: pollBody(post), files: post.file && post.file.id ? [post.file.id] : [] });
+    if (post.poll && !(window.NORD_PLAY && window.Stage1 && typeof Stage1.scoreChannelPost === "function")) planPoll(room.id, post.id, "", 40);
     if (!(window.NORD_PLAY && window.Stage1 && typeof Stage1.handleCommunity === "function" && Stage1.handleCommunity(room.id, post, post.id))) tgHearPost(room, post);
   }
 
@@ -3751,6 +3980,7 @@
     const actor = tgActor(post.author) || tgYou();
     const card = el("article", "tg-post");
     if (post.text) card.appendChild(tgRichText(post.text));
+    if (post.poll) card.appendChild(tgPollBlock(bag, room, post));
     if (post.file) card.appendChild(tgFileChip(post.file));
     const foot = el("div", "tg-post-foot");
     const reach = typeof post.views === "number"
@@ -3814,12 +4044,12 @@
         who: "you",
         text,
         at: nowStamp(),
-        ts: Date.now(),
+        ts: gameMs(),
         file: payload.file || null,
         reply: payload.reply || null,
         reactions: {}
       });
-      room.active = Date.now();
+      room.active = gameMs();
       bag.drafts[post.id] = "";
       bag.reply = null;
       bag.attach = null;
@@ -4338,7 +4568,156 @@
     return node;
   }
 
-  function tgComposer(bag, chatId, placeholder, people, onSend) {
+  function pollVoters(poll) {
+    const ids = [];
+    (poll.options || []).forEach((option) => (option.votes || []).forEach((id) => { if (id && !ids.includes(id)) ids.push(id); }));
+    return ids;
+  }
+
+  function tgCastVote(post, optionId) {
+    const poll = post && post.poll;
+    const option = poll && (poll.options || []).find((item) => item.id === optionId);
+    if (!option) return;
+    const mine = (option.votes || []).includes("you");
+    if (!poll.multiple) {
+      poll.options.forEach((item) => { item.votes = (item.votes || []).filter((id) => id !== "you"); });
+      if (!mine) option.votes.push("you");
+    } else if (mine) option.votes = (option.votes || []).filter((id) => id !== "you");
+    else {
+      option.votes = option.votes || [];
+      option.votes.push("you");
+    }
+    persist();
+    tgTouchPoll(post);
+  }
+
+  let pollSheet = null;
+
+  function tgPollSheet(post, optionId) {
+    const poll = post && post.poll;
+    if (!poll) return;
+    const previous = document.getElementById("pollSheet");
+    if (previous) previous.remove();
+    pollSheet = { postId: post.id, optionId: optionId || "" };
+    const voters = pollVoters(poll);
+    const layer = document.createElement("div");
+    layer.id = "pollSheet";
+    layer.className = "poll-sheet";
+    const card = document.createElement("div");
+    card.className = "poll-sheet-card";
+    const head = document.createElement("div");
+    head.className = "poll-sheet-head";
+    const title = document.createElement("div");
+    title.append(el("b", "", "Результаты"), el("p", "", poll.question || post.text || ""));
+    const close = el("button", "", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "Закрыть");
+    const shut = () => {
+      pollSheet = null;
+      layer.remove();
+    };
+    close.addEventListener("click", shut);
+    head.append(title, close);
+    card.appendChild(head);
+    const total = voters.length
+      ? tgCount(voters.length, "ответ", "ответа", "ответов")
+      : "Пока никто не ответил";
+    card.appendChild(el("p", "poll-sheet-total", total));
+    (poll.options || []).forEach((option) => {
+      const votes = option.votes || [];
+      const pct = voters.length ? Math.round(votes.length / voters.length * 100) : 0;
+      const block = el("section", option.id === optionId ? "poll-sheet-option on" : "poll-sheet-option");
+      block.dataset.option = option.id;
+      const line = el("div", "poll-sheet-line");
+      line.append(el("b", "", option.text), el("span", "", `${pct}% · ${votes.length}`));
+      const bar = el("div", "poll-sheet-bar");
+      const fill = el("i", "");
+      fill.style.width = `${pct}%`;
+      bar.appendChild(fill);
+      block.append(line, bar);
+      if (!votes.length) block.appendChild(el("p", "poll-sheet-empty", "Пока никто не выбрал."));
+      votes.forEach((id) => {
+        const actor = tgActor(id) || { name: "Участник" };
+        const person = el("button", "poll-sheet-person");
+        person.type = "button";
+        person.append(tgFace(actor.name, actor.avatar), el("span", "", actor.name));
+        person.addEventListener("click", () => {
+          shut();
+          const bag = state.tg;
+          if (!bag) return;
+          bag.screen = { type: "profile", id };
+          Desk.paint("community");
+        });
+        block.appendChild(person);
+      });
+      card.appendChild(block);
+    });
+    layer.appendChild(card);
+    layer.addEventListener("click", (event) => { if (event.target === layer) shut(); });
+    document.body.appendChild(layer);
+    const focus = card.querySelector(`[data-option="${optionId}"]`);
+    if (focus) focus.scrollIntoView({ block: "nearest" });
+  }
+
+  function tgFillPoll(box, bag, room, post) {
+    const poll = post.poll;
+    box.className = poll.multiple ? "tg-poll multi" : "tg-poll";
+    box.replaceChildren();
+    if (poll.about) box.appendChild(el("p", "tg-poll-about", poll.about));
+    const voters = pollVoters(poll);
+    (poll.options || []).forEach((option) => {
+      const votes = option.votes || [];
+      const pct = voters.length ? Math.round(votes.length / voters.length * 100) : 0;
+      const row = el("div", votes.includes("you") ? "tg-option on" : "tg-option");
+      const mark = el("button", "tg-option-mark");
+      mark.type = "button";
+      mark.setAttribute("aria-label", votes.includes("you") ? "Снять голос" : "Проголосовать");
+      mark.addEventListener("click", (event) => {
+        event.stopPropagation();
+        tgCastVote(post, option.id);
+      });
+      const vote = el("button", "tg-option-vote");
+      vote.type = "button";
+      const fill = el("span", "tg-option-fill");
+      fill.style.width = `${pct}%`;
+      vote.append(fill, el("b", "", option.text));
+      vote.addEventListener("click", () => tgPollSheet(post, option.id));
+      const percent = el("button", "tg-option-pct", `${pct}%`);
+      percent.type = "button";
+      percent.setAttribute("aria-label", "Кто выбрал этот вариант");
+      percent.addEventListener("click", () => tgPollSheet(post, option.id));
+      row.append(mark, vote, percent);
+      box.appendChild(row);
+    });
+    const total = voters.length
+      ? tgCount(voters.length, "ответ", "ответа", "ответов")
+      : "Пока никто не ответил";
+    box.appendChild(el("p", "tg-poll-foot", `${total} · ${poll.multiple ? "можно выбрать несколько" : "один вариант"}`));
+  }
+
+  function tgPollBlock(bag, room, post) {
+    const box = el("div", "tg-poll");
+    box.dataset.poll = post.id;
+    tgFillPoll(box, bag, room, post);
+    return box;
+  }
+
+  function tgTouchPoll(post) {
+    const host = state.tg && (state.tg.communities || []).map((room) => ({ room, post: (room.posts || []).find((item) => item.id === post.id) })).find((item) => item.post);
+    if (!host) return;
+    document.querySelectorAll("[data-poll]").forEach((box) => {
+      if (box.dataset.poll !== post.id) return;
+      const scroller = box.closest(".tg-log");
+      const before = box.offsetHeight;
+      const above = scroller && box.getBoundingClientRect().top < scroller.getBoundingClientRect().top;
+      tgFillPoll(box, state.tg, host.room, host.post);
+      if (pollSheet && pollSheet.postId === post.id) tgPollSheet(host.post, pollSheet.optionId);
+      const delta = box.offsetHeight - before;
+      if (scroller && above && delta) scroller.scrollTop += delta;
+    });
+  }
+
+  function tgComposer(bag, chatId, placeholder, people, onSend, onPoll) {
     const box = el("div", "tg-composer");
     const reply = bag.reply && bag.reply.chatId === chatId ? bag.reply : null;
     if (reply) {
@@ -4396,6 +4775,12 @@
     send.type = "submit";
     send.setAttribute("aria-label", "Отправить");
     form.append(clip, field, send);
+    if (onPoll) {
+      const poll = el("button", "tg-poll-open", "Опрос");
+      poll.type = "button";
+      poll.addEventListener("click", onPoll);
+      form.insertBefore(poll, clip);
+    }
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       onSend({ text: field.value, file: attached, reply });
@@ -4495,16 +4880,21 @@
     return `${tgCount(post.views || 0, "просмотр", "просмотра", "просмотров")} · ${tgCount(post.shares || 0, "пересылка", "пересылки", "пересылок")}`;
   }
 
-  function tickReach() {
+  function tickReach(seconds) {
     const bag = state.tg;
     if (!bag || !Array.isArray(bag.communities)) return;
+    const step = Math.max(0, Math.round(Number(seconds) || 1));
     let moved = false;
     bag.communities.forEach((room) => {
+      const gain = paceSeconds(step, roomHours(room));
       (room.posts || []).forEach((post) => {
         const goal = post.reachGoal;
         if (!goal || !goal.views) return;
         const tau = Math.max(25, Math.min(100, 20 + goal.views * 0.55));
-        const elapsed = (Date.now() - (post.reachAt || Date.now())) / 1000;
+        const now = gameMs();
+        if (typeof post.reachEff !== "number") post.reachEff = Math.max(0, (now - (post.reachAt || now)) / 1000);
+        else post.reachEff += gain;
+        const elapsed = post.reachEff;
         const progress = Math.min(1, 1 - Math.exp(-elapsed / tau));
         const least = new Set((post.comments || []).map((item) => item && item.who).filter(Boolean)).size;
         let views = Math.round(goal.views * progress);
@@ -4603,7 +4993,7 @@
       const text = String(spec.text || "").trim();
       if (!spec.who || (!text && !spec.file)) return "";
       bag.chats[spec.who] = bag.chats[spec.who] || [];
-      bag.chats[spec.who].push({ id: uid("m"), who: spec.who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, reply: null });
+      bag.chats[spec.who].push({ id: uid("m"), who: spec.who, text, at: nowStamp(), ts: gameMs(), file: spec.file || null, reactions: {}, reply: null });
       tgRepaint();
       toast(text || (spec.file && spec.file.name) || "Личное сообщение", { open: spec.who });
       return spec.who;
@@ -4638,9 +5028,9 @@
       const text = String(spec.text || "").trim();
       let seeded = null;
       if (text || spec.file) {
-        seeded = { id: uid("p"), author: spec.who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, comments: [] };
+        seeded = { id: uid("p"), author: spec.who, text, at: nowStamp(), ts: gameMs(), file: spec.file || null, reactions: {}, comments: [] };
         room.posts.push(seeded);
-        room.active = Date.now();
+        room.active = gameMs();
       }
       bag.communities.unshift(room);
       bag.open = room.id;
@@ -4669,17 +5059,17 @@
           return "";
         }
         post.comments = post.comments || [];
-        const comment = { id: uid("c"), who: spec.who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, reply: null };
+        const comment = { id: uid("c"), who: spec.who, text, at: nowStamp(), ts: gameMs(), file: spec.file || null, reactions: {}, reply: null };
         post.comments.push(comment);
-        room.active = Date.now();
+        room.active = gameMs();
         tgNoteComment(room, post, comment);
         toast(text || (spec.file && spec.file.name) || "Комментарий", { open: room.id, postId: post.id });
         return room.id;
       }
       room.posts = room.posts || [];
-      const post = { id: uid("p"), author: spec.who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, comments: [] };
+      const post = { id: uid("p"), author: spec.who, text, at: nowStamp(), ts: gameMs(), file: spec.file || null, reactions: {}, comments: [] };
       room.posts.push(post);
-      room.active = Date.now();
+      room.active = gameMs();
       if (window.NORD_PLAY && window.Stage1 && typeof Stage1.scoreChannelPost === "function") {
         Stage1.scoreChannelPost({ title: room.title, roomId: room.id, postId: post.id, text });
       }
@@ -4722,7 +5112,7 @@
       room.kind = spec.kind === "private" ? "private" : "public";
       toast(room.kind === "private" ? "Канал стал приватным" : "Канал стал публичным", { open: room.id });
     }
-    room.active = Date.now();
+    room.active = gameMs();
     tgRepaint();
     return room.id;
   }
@@ -4743,9 +5133,9 @@
       }));
       if (found) {
         if ((found.room.banned || []).includes(who)) return "";
-        const comment = { id: uid("c"), who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, reply: null };
+        const comment = { id: uid("c"), who, text, at: nowStamp(), ts: gameMs(), file: spec.file || null, reactions: {}, reply: null };
         found.post.comments.push(comment);
-        found.room.active = Date.now();
+        found.room.active = gameMs();
         tgNoteComment(found.room, found.post, comment);
         return spec.postId;
       }
@@ -4753,9 +5143,9 @@
     }
     const room = (bag.communities || []).find((item) => item.id === spec.room);
     if (room) {
-      const post = { id: uid("p"), author: who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, comments: [] };
+      const post = { id: uid("p"), author: who, text, at: nowStamp(), ts: gameMs(), file: spec.file || null, reactions: {}, comments: [] };
       room.posts.push(post);
-      room.active = Date.now();
+      room.active = gameMs();
       if (window.NORD_PLAY && window.Stage1 && typeof Stage1.scoreChannelPost === "function") {
         Stage1.scoreChannelPost({ title: room.title, roomId: room.id, postId: post.id, text });
       }
@@ -4764,7 +5154,7 @@
     }
     const chatId = spec.room;
     bag.chats[chatId] = bag.chats[chatId] || [];
-    bag.chats[chatId].push({ id: uid("m"), who, text, at: nowStamp(), ts: Date.now(), file: spec.file || null, reactions: {}, reply: null });
+    bag.chats[chatId].push({ id: uid("m"), who, text, at: nowStamp(), ts: gameMs(), file: spec.file || null, reactions: {}, reply: null });
     if (bag.open === chatId && !bag.screen) bag.seen[chatId] = bag.chats[chatId].length;
     tgRepaint();
     toast({ open: chatId });
@@ -6761,6 +7151,6 @@
   }
 
   if (window.Desk) window.Desk.sms = pushSms;
-  window.Workplace = { paint, dress, boot, openChannel, changeGroup, applyLevelChannels, channelTitle, tgUnread, communitySay, communityApply, openCommunity: tgFocus, sms: pushSms, arriveSubscribers, leaveSubscribers, fillComments: tgFillComments, tickReach };
+  window.Workplace = { paint, dress, boot, openChannel, changeGroup, applyLevelChannels, channelTitle, tgUnread, communitySay, communityApply, openCommunity: tgFocus, sms: pushSms, arriveSubscribers, leaveSubscribers, fillComments: tgFillComments, tickReach, planPoll, tickPolls };
   boot();
 }());

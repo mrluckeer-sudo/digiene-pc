@@ -6,6 +6,7 @@
 <title>Конструктор уровня</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;650;700;800&display=swap" rel="stylesheet">
+<script src="/js/post-hours.js?v=2"></script>
 <style>
   :root { --ink: #1b2a4a; --line: #d9d3c7; --paper: #f4f1ea; --fraud: #9a3e32; --work: #1b6f78; }
   * { box-sizing: border-box; }
@@ -142,6 +143,18 @@
   .modal-head h2 { margin: 0; font-size: 22px; }
   .modal-head button, .artifact-form button, .format button { height: 40px; border: 0; border-radius: 999px; padding: 0 14px; background: var(--ink); color: white; font-weight: 700; cursor: pointer; }
   .modal-head button.ghost, .artifact-form button.ghost { background: #efeae1; color: var(--ink); }
+  .life-modal { width: min(980px, 100%); height: min(860px, 100%); }
+  .life-body { min-height: 0; overflow: auto; padding: 16px 18px 28px; }
+  .life-body button { display: inline-flex; align-items: center; justify-content: center; height: 40px; margin: 0 8px 12px 0; border: 0; background: var(--ink); color: white; border-radius: 999px; padding: 0 14px; font-weight: 700; cursor: pointer; }
+  .life-body button.ghost { background: #efeae1; color: var(--ink); }
+  .life-week { display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr)); gap: 3px; margin: 0 0 18px; align-items: stretch; }
+  .life-week b, .life-hour { font-size: 11px; font-weight: 800; color: #4d5b73; }
+  .life-week b { text-align: center; }
+  .life-hour { align-self: center; }
+  .life-cell { display: grid; place-items: center; min-height: 22px; border-radius: 4px; }
+  .life-cell input { width: 100%; min-height: 22px; margin: 0; border: 0; border-radius: 4px; padding: 0; text-align: center; font-size: 10px; font-weight: 800; background: transparent; color: inherit; }
+  .life-cell input:focus { outline: 2px solid #1b2a4a; outline-offset: -2px; }
+  .life-cell input::-webkit-outer-spin-button, .life-cell input::-webkit-inner-spin-button { appearance: none; margin: 0; }
   .artifact-body { min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
   .artifact-side { min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-right: 1px solid var(--line); background: #fbfaf7; }
   .cats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -267,6 +280,8 @@ const wires = document.getElementById("wires");
 const chips = document.getElementById("chips");
 const handles = document.getElementById("handles");
 const side = document.getElementById("side");
+let lifeTarget = null;
+let lifeClosed = "";
 
 const seedPeople = [
   ["p-irina", "Ирина Лебедева", "i.lebedeva@nord.example", true, "Руководство"],
@@ -1946,13 +1961,148 @@ function selectPeople(value, allowEmpty) {
   return select;
 }
 
+function heatColor(mid) {
+  const t = Math.max(0, Math.min(1, (mid - 20) / 70));
+  const mix = (from, to) => Math.round(from + (to - from) * t);
+  return `rgb(${mix(232, 27)}, ${mix(238, 111)}, ${mix(243, 120)})`;
+}
+
+function savedHours(node) {
+  const grid = node && node.hours;
+  if (!Array.isArray(grid) || grid.length !== 7) return null;
+  if (!grid.every((row) => Array.isArray(row) && row.length === 24)) return null;
+  return grid;
+}
+
+function ensureHours(node) {
+  const ready = savedHours(node);
+  if (ready) return ready;
+  const table = window.NordPostHours;
+  node.hours = table.days.map((_, day) => table.grid[day].map((_, hour) => table.percent(day, hour)));
+  return node.hours;
+}
+
+function paintHourCell(cell, value) {
+  cell.style.background = heatColor(value);
+  cell.style.color = value >= 60 ? "white" : "#1b2a4a";
+}
+
+function paintPostHours(host, node) {
+  const table = window.NordPostHours;
+  if (!host || !table || !node) return;
+  host.append(Object.assign(document.createElement("h2"), { textContent: "Когда посты заходят" }));
+  host.append(Object.assign(document.createElement("p"), { textContent: "Число в клетке — процент эффективности этого часа. Его можно изменить. На него умножаются приход участников, скорость комментариев, реакций и ответов на опрос. 80 значит, что активность идёт как 0,8 от заданной. Час берётся из игрового времени." }));
+  const reset = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Вернуть таблицу из файла" });
+  const grid = document.createElement("div");
+  grid.className = "life-week";
+  grid.appendChild(document.createElement("span"));
+  table.days.forEach((name) => grid.appendChild(Object.assign(document.createElement("b"), { textContent: name })));
+  const inputs = [];
+  for (let hour = 0; hour < 24; hour += 1) {
+    grid.appendChild(Object.assign(document.createElement("span"), { className: "life-hour", textContent: `${String(hour).padStart(2, "0")}:00` }));
+    table.days.forEach((name, day) => {
+      const span = table.grid[day][hour];
+      const note = table.notes[day][hour];
+      const value = table.percent(day, hour, savedHours(node));
+      const cell = document.createElement("i");
+      cell.className = "life-cell";
+      paintHourCell(cell, value);
+      cell.title = `${name} ${String(hour).padStart(2, "0")}:00–${String(hour).padStart(2, "0")}:59 · в файле ${span[0]}–${span[1]}% · ${note}`;
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "1";
+      input.max = "100";
+      input.step = "1";
+      input.value = String(value);
+      input.setAttribute("aria-label", `${name} ${String(hour).padStart(2, "0")}:00, процент эффективности`);
+      input.addEventListener("change", () => {
+        const hours = ensureHours(node);
+        let next = Math.round(Number(input.value));
+        if (!Number.isFinite(next)) next = table.percent(day, hour);
+        next = Math.max(1, Math.min(100, next));
+        input.value = String(next);
+        hours[day][hour] = next;
+        paintHourCell(cell, next);
+        save();
+      });
+      cell.appendChild(input);
+      grid.appendChild(cell);
+      inputs.push({ input, cell, day, hour });
+    });
+  }
+  reset.addEventListener("click", () => {
+    delete node.hours;
+    inputs.forEach((item) => {
+      const next = table.percent(item.day, item.hour);
+      item.input.value = String(next);
+      paintHourCell(item.cell, next);
+    });
+    save();
+  });
+  host.append(reset, grid);
+}
+
+function hideLifePopup() {
+  const layer = document.getElementById("lifePopup");
+  if (layer) layer.remove();
+}
+
+function showLifePopup(node, force) {
+  if (!node) return;
+  if (!force && lifeClosed === node.id) return;
+  const existing = document.getElementById("lifePopup");
+  if (!force && existing && existing.dataset.node === node.id) return;
+  lifeClosed = "";
+  let layer = document.getElementById("lifePopup");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.id = "lifePopup";
+    layer.className = "modal-back";
+    layer.addEventListener("click", (event) => {
+      if (event.target !== layer) return;
+      lifeClosed = layer.dataset.node || "";
+      hideLifePopup();
+    });
+    const card = document.createElement("div");
+    card.className = "modal life-modal";
+    const head = document.createElement("div");
+    head.className = "modal-head";
+    const title = document.createElement("h2");
+    title.textContent = "Жизнь канала";
+    const close = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Закрыть" });
+    close.addEventListener("click", () => {
+      lifeClosed = layer.dataset.node || node.id;
+      hideLifePopup();
+    });
+    head.append(title, close);
+    const body = document.createElement("div");
+    body.id = "lifePopupBody";
+    body.className = "life-body";
+    card.append(head, body);
+    layer.appendChild(card);
+    document.body.appendChild(layer);
+  }
+  layer.dataset.node = node.id;
+  const body = document.getElementById("lifePopupBody");
+  const keep = body.scrollTop;
+  body.replaceChildren();
+  lifeTarget = body;
+  paintLife(node);
+  lifeTarget = null;
+  body.scrollTop = keep;
+}
+
 function paintSide() {
   side.replaceChildren();
   document.querySelector(".workspace").classList.toggle("has-side", !!selected);
   document.getElementById("setup").classList.toggle("on", setupOpen);
   document.getElementById("portalFill").classList.toggle("on", portalOpen);
   document.getElementById("artifacts").classList.toggle("on", artifactOpen);
-  if (!selected) return;
+  if (!selected) {
+    lifeClosed = "";
+    hideLifePopup();
+    return;
+  }
   if (selected.kind === "multi") {
     side.append(Object.assign(document.createElement("h2"), { textContent: "Выбрано" }));
     side.append(Object.assign(document.createElement("p"), { textContent: `${selection.length} объектов. Их можно передвинуть или удалить вместе.` }));
@@ -2055,14 +2205,27 @@ function paintSide() {
   }
   const node = nodeById(selected.id);
   if (!node) return;
-  side.append(Object.assign(document.createElement("h2"), { textContent: node.kind === "action" ? "Действие" : node.kind === "event" ? "Событие" : node.kind === "scene" ? "Сцена" : node.kind === "life" ? "Жизнь канала" : node.type === "and" ? "Логическое И" : "Логическое Или" }));
+  if (node.kind === "life") {
+    side.append(Object.assign(document.createElement("h2"), { textContent: "Жизнь канала" }));
+    side.append(Object.assign(document.createElement("p"), { textContent: `${lifeChannelName(node)}. Поля и календарь эффективности открыты в окне.` }));
+    const open = Object.assign(document.createElement("button"), { type: "button", textContent: "Открыть" });
+    open.addEventListener("click", () => showLifePopup(node, true));
+    side.appendChild(open);
+    const removeLife = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить" });
+    removeLife.addEventListener("click", () => removeNode(node.id));
+    side.appendChild(removeLife);
+    showLifePopup(node, false);
+    return;
+  }
+  lifeClosed = "";
+  hideLifePopup();
+  side.append(Object.assign(document.createElement("h2"), { textContent: node.kind === "action" ? "Действие" : node.kind === "event" ? "Событие" : node.kind === "scene" ? "Сцена" : node.type === "and" ? "Логическое И" : "Логическое Или" }));
   if (node.kind === "gate") {
     side.append(Object.assign(document.createElement("p"), { textContent: node.type === "and" ? "Дальше только если сработали все входящие связи." : "Дальше достаточно любой входящей связи." }));
   }
   if (node.kind === "action") paintAction(node);
   if (node.kind === "event") paintEvent(node);
   if (node.kind === "scene") paintScene(node);
-  if (node.kind === "life") paintLife(node);
   const remove = Object.assign(document.createElement("button"), { type: "button", className: "ghost", textContent: "Удалить" });
   remove.addEventListener("click", () => removeNode(node.id));
   side.appendChild(remove);
@@ -3126,6 +3289,13 @@ function setupParams() {
   const col = document.createElement("div");
   col.className = "setup-col";
   col.append(Object.assign(document.createElement("h2"), { textContent: "Прогон" }));
+  const startDate = Object.assign(document.createElement("input"), { type: "date", value: settings.startDate || "" });
+  startDate.addEventListener("input", () => { settings.startDate = startDate.value; save(); });
+  col.append(field("Дата старта", startDate));
+  const startTime = Object.assign(document.createElement("input"), { type: "time", value: settings.startTime || "" });
+  startTime.addEventListener("input", () => { settings.startTime = startTime.value; save(); });
+  col.append(field("Время старта", startTime));
+  col.append(Object.assign(document.createElement("p"), { textContent: "Пустые поля — 09:00 того дня, когда уровень открыли. Дальше идут игровые часы. Клик по часам на столе перематывает их вперёд." }));
   const showVpn = envOn("vpn");
   const showPortal = envOn("portal");
   const showTalk = envOn("mail") || envOn("messenger") || envOn("community");
@@ -3422,7 +3592,12 @@ function blankLife() {
     paceLevel: 0.5,
     rareLevel: -0.5,
     quietBelow: 0,
-    talkAbove: 4
+    talkAbove: 4,
+    pollGood: lifeReaction(1, 60),
+    pollNeutral: lifeReaction(0, 40),
+    pollBad: lifeReaction(-1, 15),
+    pollWindow: 300,
+    pollPace: -0.5
   };
 }
 
@@ -3448,7 +3623,7 @@ function lifeNumber(owner, key, label, step, max) {
   return field(label, input);
 }
 
-function paintLifeBucket(node, key, title, withPrompt, withShare) {
+function paintLifeBucket(node, key, title, withPrompt, withShare, shareLabel) {
   const fresh = lifeReaction(0, 0);
   const bucket = node[key] && typeof node[key] === "object" ? node[key] : fresh;
   node[key] = bucket;
@@ -3463,15 +3638,16 @@ function paintLifeBucket(node, key, title, withPrompt, withShare) {
     box.appendChild(field("Промпт", about));
   }
   box.appendChild(lifeNumber(bucket, "level", "Сдвиг уровня"));
-  if (withShare) box.appendChild(lifeNumber(bucket, "share", "Пересылают, %", "1", 100));
+  if (withShare) box.appendChild(lifeNumber(bucket, "share", shareLabel || "Пересылают, %", "1", 100));
   paintScaleEffects(box, bucket, "scales", "Число прибавляется к шкале при этом исходе. Отрицательное уменьшает. Ноль ничего не меняет.");
-  side.appendChild(box);
+  (lifeTarget || side).appendChild(box);
 }
 
 function paintLife(node) {
   const base = blankLife();
   Object.keys(base).forEach((key) => { if (node[key] == null) node[key] = base[key]; });
-  side.append(Object.assign(document.createElement("p"), { textContent: "Карточка работает весь прогон и не соединяется стрелками. Один канал — одна карточка. Уровень игрок не видит: он только меняет, сколько подписчиков приходит или уходит за минуту. Шкалы вспыхивают на столе, как обычно." }));
+  (lifeTarget || side).append(Object.assign(document.createElement("p"), { textContent: "Карточка работает весь прогон и не соединяется стрелками. Один канал — одна карточка. Уровень игрок не видит: он только меняет, сколько подписчиков приходит или уходит за минуту. Шкалы вспыхивают на столе, как обычно." }));
+  paintPostHours(lifeTarget || side, node);
   const taken = new Set(state.nodes.filter((item) => item.kind === "life" && item.id !== node.id).map((item) => item.channel || "player"));
   const select = document.createElement("select");
   if (!taken.has("player") || node.channel === "player" || !node.channel) select.appendChild(new Option("Канал, который создаст игрок", "player"));
@@ -3486,32 +3662,38 @@ function paintLife(node) {
   select.value = [...select.options].some((option) => option.value === (node.channel || "player")) ? (node.channel || "player") : select.options[0].value;
   node.channel = select.value;
   select.addEventListener("change", () => { node.channel = select.value; save(); paint(); });
-  side.appendChild(field("Канал", select));
-  side.appendChild(lifeNumber(node, "startLevel", "Уровень в начале"));
-  side.appendChild(lifeNumber(node, "startSubs", "Подписчиков в начале", "1"));
-  side.appendChild(lifeNumber(node, "perLevel", "Подписчиков в минуту на единицу уровня"));
-  side.appendChild(lifeNumber(node, "viewShare", "Видят пост, % подписчиков", "1", 100));
-  side.append(Object.assign(document.createElement("p"), { textContent: "Пост сначала проверяется на повтор. Если это не повтор, модель выбирает один промпт из трёх. Пустой промпт в выбор не идёт. Без модели пост получит просмотры, но содержание шкалы и уровень не сдвинет." }));
+  (lifeTarget || side).appendChild(field("Канал", select));
+  (lifeTarget || side).appendChild(lifeNumber(node, "startLevel", "Уровень в начале"));
+  (lifeTarget || side).appendChild(lifeNumber(node, "startSubs", "Подписчиков в начале", "1"));
+  (lifeTarget || side).appendChild(lifeNumber(node, "perLevel", "Подписчиков в минуту на единицу уровня"));
+  (lifeTarget || side).appendChild(lifeNumber(node, "viewShare", "Видят пост, % подписчиков", "1", 100));
+  (lifeTarget || side).append(Object.assign(document.createElement("p"), { textContent: "Пост сначала проверяется на повтор. Если это не повтор, модель выбирает один промпт из трёх. Пустой промпт в выбор не идёт. Без модели пост получит просмотры, но содержание шкалы и уровень не сдвинет." }));
   paintLifeBucket(node, "postGood", "На такой пост аудитория реагирует хорошо", true, true);
   paintLifeBucket(node, "postNeutral", "На такой пост аудитория реагирует нейтрально", true, true);
   paintLifeBucket(node, "postBad", "На такой пост аудитория реагирует негативно", true, true);
   const repeat = Object.assign(document.createElement("textarea"), { value: node.repeatAbout || "" });
   repeat.rows = 2;
   repeat.addEventListener("input", () => { node.repeatAbout = repeat.value; save(); });
-  side.appendChild(field("Что считать повтором", repeat));
+  (lifeTarget || side).appendChild(field("Что считать повтором", repeat));
   paintLifeBucket(node, "repeat", "Повтор", false, true);
-  side.append(Object.assign(document.createElement("p"), { textContent: "Комментарий игрока попадает в один из трёх промптов. Пересылок у комментария нет." }));
+  (lifeTarget || side).append(Object.assign(document.createElement("p"), { textContent: "Комментарий игрока попадает в один из трёх промптов. Пересылок у комментария нет." }));
   paintLifeBucket(node, "commentGood", "На такой комментарий аудитория реагирует хорошо", true, false);
   paintLifeBucket(node, "commentNeutral", "На такой комментарий аудитория реагирует нейтрально", true, false);
   paintLifeBucket(node, "commentBad", "На такой комментарий аудитория реагирует негативно", true, false);
-  side.append(Object.assign(document.createElement("p"), { textContent: "Дальше всё читает уровень канала, не шкалу. Молчание — сколько секунд игрок не отвечает на чужой комментарий. Окно — пауза между хорошими постами. Ниже первого порога канал тише, не ниже второго — живее." }));
-  side.appendChild(lifeNumber(node, "ignoreSeconds", "Молчание, секунды", "1"));
-  side.appendChild(lifeNumber(node, "ignoreLevel", "Сдвиг уровня, если не ответил"));
-  side.appendChild(lifeNumber(node, "windowSeconds", "Окно частоты, секунды", "1"));
-  side.appendChild(lifeNumber(node, "paceLevel", "Сдвиг уровня, если хороший пост пришёл в этом окне"));
-  side.appendChild(lifeNumber(node, "rareLevel", "Сдвиг уровня, если хороших постов не было дольше окна"));
-  side.appendChild(lifeNumber(node, "quietBelow", "Тише, если уровень ниже"));
-  side.appendChild(lifeNumber(node, "talkAbove", "Живее, если уровень не ниже"));
+  (lifeTarget || side).append(Object.assign(document.createElement("p"), { textContent: "Дальше всё читает уровень канала, не шкалу. Молчание — сколько секунд игрок не отвечает на чужой комментарий. Окно — пауза между хорошими постами. Ниже первого порога канал тише, не ниже второго — живее." }));
+  (lifeTarget || side).appendChild(lifeNumber(node, "ignoreSeconds", "Молчание, секунды", "1"));
+  (lifeTarget || side).appendChild(lifeNumber(node, "ignoreLevel", "Сдвиг уровня, если не ответил"));
+  (lifeTarget || side).appendChild(lifeNumber(node, "windowSeconds", "Окно частоты, секунды", "1"));
+  (lifeTarget || side).appendChild(lifeNumber(node, "paceLevel", "Сдвиг уровня, если хороший пост пришёл в этом окне"));
+  (lifeTarget || side).appendChild(lifeNumber(node, "rareLevel", "Сдвиг уровня, если хороших постов не было дольше окна"));
+  (lifeTarget || side).appendChild(lifeNumber(node, "quietBelow", "Тише, если уровень ниже"));
+  (lifeTarget || side).appendChild(lifeNumber(node, "talkAbove", "Живее, если уровень не ниже"));
+  (lifeTarget || side).append(Object.assign(document.createElement("p"), { textContent: "Опрос оценивается отдельно от поста. Модель выбирает один промпт из трёх. Пустой промпт в выбор не идёт. Процент — сколько именованных участников заполнят опрос, не число просмотров." }));
+  paintLifeBucket(node, "pollGood", "На такой опрос аудитория реагирует хорошо", true, true, "Заполняют, %");
+  paintLifeBucket(node, "pollNeutral", "На такой опрос аудитория реагирует нейтрально", true, true, "Заполняют, %");
+  paintLifeBucket(node, "pollBad", "На такой опрос аудитория реагирует негативно", true, true, "Заполняют, %");
+  (lifeTarget || side).appendChild(lifeNumber(node, "pollWindow", "Окно частоты опроса, секунды", "1"));
+  (lifeTarget || side).appendChild(lifeNumber(node, "pollPace", "Сдвиг уровня, если опрос чаще"));
 }
 
 function setupCommunity() {

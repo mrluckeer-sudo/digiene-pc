@@ -534,8 +534,25 @@ button.brand { border: 0; background: transparent; color: inherit; cursor: point
 .face.on { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(43, 184, 200, 0.35); }
 
 .clock { min-width: 74px; text-align: right; }
+.clock[data-skip] { cursor: pointer; }
 .clock b { display: block; font-size: 14px; }
 .clock span { color: rgba(255, 255, 255, 0.72); font-size: 11px; text-transform: capitalize; }
+.time-skip { position: fixed; right: 18px; bottom: 72px; z-index: 40; width: 280px; display: grid; gap: 8px; padding: 14px; background: #f4f1ea; color: #1b2a4a; border-radius: 16px; box-shadow: 0 12px 32px rgba(16, 24, 40, .18); }
+.time-skip b { font-size: 15px; }
+.time-skip p { margin: 0; color: #5d6b7a; font-size: 12px; line-height: 1.4; }
+.time-skip-row { display: flex; gap: 8px; }
+.time-skip label { flex: 1; display: grid; gap: 4px; font-size: 12px; font-weight: 700; }
+.time-skip input { width: 100%; box-sizing: border-box; border: 1px solid #e4e8ee; border-radius: 10px; padding: 8px 10px; font: inherit; color: #1b2a4a; background: white; }
+.time-skip-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.time-skip button { border: 0; border-radius: 10px; padding: 8px 12px; font: inherit; font-weight: 700; cursor: pointer; background: #1b2a4a; color: white; }
+.time-skip button.ghost { background: transparent; color: #1b2a4a; }
+.time-skip button:disabled { opacity: .45; cursor: default; }
+.time-rush { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(6, 10, 18, .88); color: white; animation: time-rush-in 180ms ease; }
+.time-rush b { font-size: 84px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.04em; line-height: 1; text-shadow: 0 8px 28px rgba(0, 0, 0, .45); }
+.time-rush span { font-size: 24px; text-transform: capitalize; color: white; text-shadow: 0 4px 16px rgba(0, 0, 0, .4); }
+.time-rush.out { animation: time-rush-out 220ms ease forwards; }
+@keyframes time-rush-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes time-rush-out { from { opacity: 1; } to { opacity: 0; } }
 
 #tray {
   position: absolute;
@@ -1519,5 +1536,53 @@ button.brand { border: 0; background: transparent; color: inherit; cursor: point
 .tg-pick b, .tg-pick small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tg-pick small { color: #8b97a8; font-weight: 500; margin-top: 1px; }
 .tg-covers button img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.tg-poll { display: grid; gap: 6px; margin-top: 8px; }
+.tg-poll-about { margin: 0; color: #5d6b7a; font-size: 13px; white-space: pre-wrap; }
+.tg-option { display: flex; align-items: stretch; border-radius: 10px; overflow: hidden; background: #f3f6f8; }
+.tg-option-vote { position: relative; flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; border: 0; background: transparent; padding: 8px 10px; cursor: pointer; text-align: left; font: inherit; color: #1b2a4a; }
+.tg-option-vote b { position: relative; font-weight: 700; }
+.tg-option-fill { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(22, 138, 205, .16); pointer-events: none; }
+.tg-option.on .tg-option-fill { background: rgba(22, 138, 205, .3); }
+.tg-option-mark { position: relative; display: flex; align-items: center; width: 28px; border: 0; background: transparent; padding: 0 0 0 10px; cursor: pointer; flex: none; }
+.tg-option-mark::before { content: ""; display: block; width: 18px; height: 18px; border: 2px solid #9aa8b5; border-radius: 50%; box-sizing: border-box; }
+.tg-poll.multi .tg-option-mark::before { border-radius: 5px; }
+.tg-option.on .tg-option-mark::before { border-color: #168acd; background: #168acd; }
+.tg-option.on .tg-option-mark::after { content: ""; position: absolute; left: 16px; top: 50%; width: 4px; height: 8px; margin-top: -6px; border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.poll-sheet { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgba(12, 18, 32, .45); }
+.poll-sheet-card { width: min(420px, calc(100% - 32px)); max-height: min(560px, calc(100% - 48px)); overflow: auto; background: white; color: #1b2a4a; border-radius: 18px; padding: 16px 16px 8px; box-shadow: 0 16px 40px rgba(16, 24, 40, .22); }
+.poll-sheet-head { display: flex; align-items: flex-start; gap: 12px; }
+.poll-sheet-head div { flex: 1; min-width: 0; }
+.poll-sheet-head b { display: block; font-size: 16px; }
+.poll-sheet-head p { margin: 4px 0 0; color: #3d4d6a; }
+.poll-sheet-head button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: #f1f3f5; cursor: pointer; font-size: 20px; color: #1b2a4a; }
+.poll-sheet-total { margin: 10px 0 0; color: #8b98a5; font-size: 13px; }
+.poll-sheet-option { margin-top: 14px; padding-bottom: 8px; }
+.poll-sheet-option.on { background: #f4f8fb; margin-left: -8px; margin-right: -8px; padding: 8px; border-radius: 12px; }
+.poll-sheet-line { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.poll-sheet-line b { font-weight: 700; }
+.poll-sheet-line span { color: #5d6b7a; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.poll-sheet-bar { height: 6px; margin: 6px 0; border-radius: 99px; background: #e7eef3; overflow: hidden; }
+.poll-sheet-bar i { display: block; height: 100%; background: #168acd; }
+.poll-sheet-empty { margin: 0; color: #8b98a5; font-size: 13px; }
+.poll-sheet-person { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: transparent; padding: 6px 0; cursor: pointer; font: inherit; color: #1b2a4a; text-align: left; }
+.poll-sheet-person .tg-ava { width: 32px; height: 32px; font-size: 13px; }
+.tg-option-pct { position: relative; border: 0; background: transparent; min-width: 52px; padding: 0 8px; cursor: pointer; font: inherit; font-variant-numeric: tabular-nums; color: #5d6b7a; }
+.tg-voters { display: grid; padding: 2px 8px 6px 36px; }
+.tg-voters p { margin: 0; color: #8b98a5; font-size: 12px; }
+.tg-voters button { border: 0; background: transparent; text-align: left; padding: 3px 0; cursor: pointer; font: inherit; color: #168acd; }
+.tg-poll-foot { margin: 0; color: #8b98a5; font-size: 12px; }
+.tg-poll-open { height: 40px; border: 0; background: transparent; color: #168acd; font: inherit; font-weight: 700; cursor: pointer; flex: none; }
+.tg-poll-form { display: grid; gap: 8px; max-height: 48vh; overflow: auto; padding: 12px; background: white; border-top: 1px solid #e4e8ee; }
+.tg-poll-form textarea, .tg-poll-form input { width: 100%; box-sizing: border-box; border: 1px solid #e4e8ee; border-radius: 12px; padding: 10px 12px; font: inherit; color: #1b2a4a; }
+.tg-poll-option { display: flex; gap: 6px; align-items: center; }
+.tg-poll-option button { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; color: #8b98a5; font-size: 18px; }
+.tg-poll-add, .tg-poll-actions button { border: 0; border-radius: 10px; padding: 8px 12px; font: inherit; font-weight: 700; cursor: pointer; }
+.tg-poll-add, .tg-poll-actions .ghost { background: transparent; color: #168acd; }
+.tg-poll-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.tg-poll-actions .primary { background: #168acd; color: white; }
+.tg-poll-actions .primary:disabled { opacity: .45; cursor: default; }
+.tg-poll-multi { display: flex; align-items: center; gap: 8px; font-weight: 700; color: #1b2a4a; }
+.tg-poll-multi input { width: auto; }
+.tg-poll-form p { margin: 0; color: #5d6b7a; font-size: 12px; line-height: 1.4; }
 .tg-post { cursor: default; }
 .tg-log:not(.tg-thread) .tg-post p { cursor: auto; }
