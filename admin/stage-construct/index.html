@@ -365,6 +365,14 @@ function sameWork(left, right) {
   return shared > 0 && (shared === a.size || shared === b.size);
 }
 
+function scratchKeeps(scratch, diagram) {
+  const saved = new Set(((diagram && diagram.nodes) || []).map((node) => node && node.id).filter(Boolean));
+  if (!saved.size) return true;
+  const have = new Set(((scratch && scratch.nodes) || []).map((node) => node && node.id).filter(Boolean));
+  for (const id of saved) if (!have.has(id)) return false;
+  return true;
+}
+
 function bindEnv(level) {
   const query = new URLSearchParams(location.search);
   if (level && level.env) envId = level.env;
@@ -390,7 +398,7 @@ function load() {
     if (found) {
       levelId = found.id;
       bindEnv(found);
-      if (scratch && (scratch.openedLevel === requested || sameWork(scratch, found.diagram))) {
+      if (scratch && scratchKeeps(scratch, found.diagram) && (scratch.openedLevel === requested || sameWork(scratch, found.diagram))) {
         scratch.openedLevel = levelId;
         return withSettings(scratch);
       }
