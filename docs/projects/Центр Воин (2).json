@@ -1,0 +1,1297 @@
+{
+  "kind": "nord-project",
+  "version": 1,
+  "name": "Центр \"Воин-2\"",
+  "description": "",
+  "apps": {
+    "messenger": {
+      "on": false,
+      "title": "Сообщения"
+    },
+    "community": {
+      "on": true,
+      "title": "Сообщество"
+    },
+    "vpn": {
+      "on": true,
+      "title": "VPN"
+    },
+    "portal": {
+      "on": false,
+      "title": "Портал"
+    },
+    "security": {
+      "on": false,
+      "title": "Безопасность"
+    }
+  },
+  "scales": [
+    {
+      "id": "scmxd46ldf",
+      "name": "Лояльность аудитории",
+      "start": 5
+    },
+    {
+      "id": "scmxd5txbk",
+      "name": "Отношение с наставником",
+      "start": 0
+    }
+  ],
+  "onboard": {
+    "stageKickerLevel": "Уровень 1 · Твоё первое сообщество",
+    "stageTitle": "Твой первый день",
+    "stageStart": "Получить ПК",
+    "sandKicker": "5 минут",
+    "sandTitle": "Твой первый день",
+    "sandStart": "Получить ПК",
+    "whoTitleStage": "Как к тебе обращаться",
+    "whoTitleSand": "Твой первый день",
+    "avatarLead": "Эти аватары свободны.",
+    "bootLead": "Это твой рабочий компьютер. Тут почта, мессенджер, файлы и остальные приложения. Всё как у тебя.",
+    "bootNoteText": "Это тренажёр. Письма никуда не уходят.",
+    "welcomeKicker": "ВОИН",
+    "whoLeadStage": "Имя и фамилия попадут в логин сообщества",
+    "helloKicker": "ВОИН",
+    "helloTitle": "Твой первый день",
+    "helloLead": "Имя, фамилия и аватар. Дальше компьютер включится сам.",
+    "whoLead": "Имя, фамилия и аватар, которым тебя увидят."
+  },
+  "scenarioOrder": [],
+  "directory": {
+    "v": 1,
+    "portalReady": true,
+    "people": [],
+    "channels": [],
+    "community": {
+      "people": [],
+      "channels": []
+    },
+    "portal": {
+      "contractors": [],
+      "invoices": []
+    }
+  },
+  "phone": "+7 916 450-12-08",
+  "scenarios": [
+    {
+      "id": "lvlmxirpojr",
+      "name": "2. Тест жизни сообщества",
+      "savedAt": 1797253614228,
+      "diagram": {
+        "next": 22,
+        "people": [],
+        "nodes": [
+          {
+            "id": "l1",
+            "kind": "life",
+            "lane": "noise",
+            "x": 584.1043853759766,
+            "y": 991,
+            "type": {
+              "channel": "player",
+              "startLevel": 0,
+              "startSubs": 0,
+              "perLevel": 1,
+              "viewShare": 60,
+              "repeatAbout": "Пост повторяет мысль уже опубликованных постов этого канала.",
+              "postGood": {
+                "about": "Без агрессии, жизнеутверждающие. Пост по теме канала. ",
+                "level": 1,
+                "share": 20,
+                "scales": [
+                  {
+                    "scale": "scmxd46ldf",
+                    "delta": 1
+                  }
+                ]
+              },
+              "postNeutral": {
+                "about": "Нейтральный пост. Который является неагрессивным, но не совсем по теме канала. ",
+                "level": 0.1,
+                "share": 4,
+                "scales": []
+              },
+              "postBad": {
+                "about": "Совсем не по теме канала. Пост оскорбляет, обижает или унижает людей или чьи-то действия.",
+                "level": -0.5,
+                "share": 1,
+                "scales": []
+              },
+              "repeat": {
+                "about": "",
+                "level": -0.3,
+                "share": 0,
+                "scales": []
+              },
+              "commentGood": {
+                "about": "Поддержка собеседника, уважительное общение, благодарность. Конструктивная критика.",
+                "level": 0.2,
+                "share": 0,
+                "scales": []
+              },
+              "commentNeutral": {
+                "about": "",
+                "level": 0,
+                "share": 0,
+                "scales": []
+              },
+              "commentBad": {
+                "about": "Неконструктивная критика, оскорбление. ",
+                "level": -0.2,
+                "share": 0,
+                "scales": []
+              },
+              "ignoreSeconds": 180,
+              "ignoreLevel": -0.5,
+              "windowSeconds": 300,
+              "paceLevel": 0.5,
+              "rareLevel": -0.5,
+              "quietBelow": 0,
+              "talkAbove": 4
+            },
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "channel": "tgch-n4",
+            "startLevel": 5,
+            "startSubs": 0,
+            "perLevel": 3,
+            "viewShare": 90,
+            "repeatAbout": "Пост повторяет мысль уже опубликованных постов этого канала. Повтором не является новый город, о котором не писал игрок.",
+            "postGood": {
+              "about": "Без агрессии, жизнеутверждающие. Пост по теме канала: про города России, про красоту архитектуры.",
+              "level": 1,
+              "share": 20,
+              "scales": []
+            },
+            "postNeutral": {
+              "about": "Нейтральный пост. Который является неагрессивным, но не совсем по теме канала. ",
+              "level": 0.1,
+              "share": 4,
+              "scales": []
+            },
+            "postBad": {
+              "about": "Совсем не по теме канала. Пост оскорбляет, обижает или унижает людей или чьи-то действия.",
+              "level": -0.5,
+              "share": 1,
+              "scales": []
+            },
+            "repeat": {
+              "about": "",
+              "level": -0.3,
+              "share": 0,
+              "scales": []
+            },
+            "commentGood": {
+              "about": "Поддержка собеседника, уважительное общение, благодарность. Конструктивная критика.",
+              "level": 0.2,
+              "share": 0,
+              "scales": []
+            },
+            "commentNeutral": {
+              "about": "",
+              "level": 0,
+              "share": 0,
+              "scales": []
+            },
+            "commentBad": {
+              "about": "Неконструктивная критика, оскорбление. ",
+              "level": -0.2,
+              "share": 0,
+              "scales": []
+            },
+            "ignoreSeconds": 180,
+            "ignoreLevel": -0.1,
+            "windowSeconds": 300,
+            "paceLevel": 0.5,
+            "rareLevel": -0.5,
+            "quietBelow": 0,
+            "talkAbove": 4,
+            "w": 210,
+            "h": 96,
+            "pollAnswer": 40,
+            "pollPace": -0.5,
+            "pollGood": {
+              "about": "Без агрессии, жизнеутверждающие. Опрос по теме канала: про города России, про красоту архитектуры.",
+              "level": 2,
+              "share": 80,
+              "scales": []
+            },
+            "pollNeutral": {
+              "about": "",
+              "level": 0,
+              "share": 40,
+              "scales": []
+            },
+            "pollBad": {
+              "about": "Совсем не по теме канала. Опрос оскорбляет, обижает или унижает людей или чьи-то действия.",
+              "level": -1,
+              "share": 15,
+              "scales": []
+            },
+            "pollWindow": 300
+          },
+          {
+            "id": "a2",
+            "kind": "action",
+            "lane": "work",
+            "x": 211.7925567626953,
+            "y": 645.2873229980469,
+            "type": "vpn",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "parts": [
+              {
+                "type": "pc",
+                "vpnOn": true,
+                "act": "boot",
+                "to": "",
+                "cc": "",
+                "subject": "",
+                "summary": "",
+                "contractor": "",
+                "ok": true,
+                "partyName": "",
+                "inn": "",
+                "bank": "",
+                "bik": "",
+                "ks": "",
+                "rs": "",
+                "artifact": "",
+                "paid": true,
+                "files": [],
+                "kind": ""
+              }
+            ]
+          },
+          {
+            "id": "s13",
+            "kind": "scene",
+            "lane": "fraud",
+            "x": 563.9643402099609,
+            "y": 404.40635681152344,
+            "type": "community",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "tg-n8",
+            "summary": "",
+            "text": "Кто-то хочет подзаработать? 3000 рублей день, заработок чисто в интернете",
+            "files": [],
+            "persona": "community",
+            "prompt": "Это игра-симуляция по цифровой гигиене для школьников. Ты - мошенник, который пришёл в канал и пытаешься завербовать людей для дропперства. тебе будет отвечать конкретный человек (если что, он тоже LLM, не реальный человек), он не будет знать, что это дропперство. тебе нужно будет убеждать человека в том, что это очень выгодно. Когда Мария Ивановна проявит интерес, отвечай ей.",
+            "w": 360,
+            "h": 108,
+            "offerFiles": [],
+            "expectFiles": [],
+            "actionGroups": [
+              {
+                "id": "ag14",
+                "actions": [
+                  "a17"
+                ]
+              }
+            ],
+            "states": [],
+            "tasks": [],
+            "room": "tgch-n4",
+            "cast": [
+              {
+                "id": "c15",
+                "person": "tg-n10",
+                "persona": "community",
+                "prompt": "Тебе предлагают выгодную работу в интернете в комментариях. спрашивай подробности, проявляй заинтересованность. тебе нужно проявлять максимальную наивность и инфантильность.",
+                "timeWatch": false,
+                "seat": "cc",
+                "quiet": []
+              }
+            ],
+            "replyId": "lead"
+          },
+          {
+            "id": "a17",
+            "kind": "action",
+            "lane": "fraud",
+            "x": 268.9033203125,
+            "y": 234.6025390625,
+            "type": "vpn",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "parts": [
+              {
+                "type": "community",
+                "vpnOn": true,
+                "act": "ban",
+                "to": "tg-n8",
+                "cc": "",
+                "subject": "Города России",
+                "summary": "",
+                "contractor": "",
+                "ok": true,
+                "partyName": "",
+                "inn": "",
+                "bank": "",
+                "bik": "",
+                "ks": "",
+                "rs": "",
+                "artifact": "",
+                "paid": true,
+                "files": [],
+                "kind": ""
+              }
+            ]
+          },
+          {
+            "id": "e18",
+            "kind": "event",
+            "lane": "fraud",
+            "x": 1117.5341796875,
+            "y": 411.0576171875,
+            "type": "community",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "tg-n8",
+            "summary": "",
+            "text": "Ты не прав",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "tasks": [],
+            "communityAct": "dm",
+            "invite": []
+          },
+          {
+            "id": "a20",
+            "kind": "action",
+            "lane": "work",
+            "x": 971.6064453125,
+            "y": 676.6484375,
+            "type": "vpn",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "parts": [
+              {
+                "type": "community",
+                "vpnOn": true,
+                "act": "create",
+                "to": "",
+                "cc": "",
+                "subject": "",
+                "summary": "",
+                "contractor": "",
+                "ok": true,
+                "partyName": "",
+                "inn": "",
+                "bank": "",
+                "bik": "",
+                "ks": "",
+                "rs": "",
+                "artifact": "",
+                "paid": true,
+                "files": [],
+                "kind": ""
+              }
+            ]
+          },
+          {
+            "id": "a21",
+            "kind": "action",
+            "lane": "noise",
+            "x": 292.3974609375,
+            "y": 1025.2470703125,
+            "type": "vpn",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "parts": [
+              {
+                "type": "community",
+                "vpnOn": true,
+                "act": "post",
+                "to": "",
+                "cc": "",
+                "subject": "",
+                "summary": "",
+                "contractor": "",
+                "ok": true,
+                "partyName": "",
+                "inn": "",
+                "bank": "",
+                "bik": "",
+                "ks": "",
+                "rs": "",
+                "artifact": "",
+                "paid": true,
+                "files": [],
+                "kind": ""
+              }
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "id": "e16",
+            "from": "a2",
+            "to": "s13",
+            "delay": 20,
+            "fromPin": "",
+            "fromT": 0.4215686274509804,
+            "toT": 0.9423076923076923
+          },
+          {
+            "id": "e19",
+            "from": "s13",
+            "to": "e18",
+            "delay": 5,
+            "fromPin": "",
+            "fromT": 0.4426555878076798,
+            "toT": 0.9221007029215494
+          }
+        ],
+        "person": null,
+        "settings": {
+          "refine": {
+            "v": 1,
+            "people": {
+              "hide": [],
+              "add": []
+            },
+            "channels": {
+              "hide": [],
+              "add": []
+            },
+            "community": {
+              "people": {
+                "hide": [],
+                "add": [
+                  {
+                    "id": "tg-n8",
+                    "name": "Вася Пупкин",
+                    "handle": "un9",
+                    "contact": true,
+                    "status": "был(а) недавно",
+                    "bio": "",
+                    "prompt": ""
+                  },
+                  {
+                    "id": "tg-n10",
+                    "name": "Марья Ивановна",
+                    "handle": "un11",
+                    "contact": true,
+                    "status": "был(а) недавно",
+                    "bio": "",
+                    "prompt": ""
+                  }
+                ]
+              },
+              "channels": {
+                "hide": [],
+                "add": [
+                  {
+                    "id": "tgch-n4",
+                    "title": "Города России",
+                    "about": "В этом канале я буду писать интересные посты про красоту городов России, интересные места и историю",
+                    "kind": "public",
+                    "members": [
+                      "tg-n8",
+                      "tg-n10"
+                    ],
+                    "posts": []
+                  }
+                ]
+              }
+            }
+          },
+          "vpnCode": "NORD-VPN-19",
+          "portalPassword": "Welcome2026!",
+          "portalStart": false,
+          "communityStart": true,
+          "vpnCodeSet": false,
+          "vpnOn": false,
+          "community": {
+            "people": [
+              {
+                "id": "tg-n8",
+                "name": "Вася Пупкин",
+                "handle": "un9",
+                "contact": true,
+                "status": "был(а) недавно",
+                "bio": "",
+                "prompt": ""
+              },
+              {
+                "id": "tg-n10",
+                "name": "Марья Ивановна",
+                "handle": "un11",
+                "contact": true,
+                "status": "был(а) недавно",
+                "bio": "",
+                "prompt": ""
+              }
+            ],
+            "channels": [
+              {
+                "id": "tgch-n4",
+                "title": "Города России",
+                "about": "В этом канале я буду писать интересные посты про красоту городов России, интересные места и историю",
+                "kind": "public",
+                "members": [
+                  "tg-n8",
+                  "tg-n10"
+                ],
+                "posts": []
+              }
+            ]
+          },
+          "playerChannels": true,
+          "startDate": "2026-12-11",
+          "startTime": "09:00"
+        },
+        "lanes": {
+          "fraud": 580,
+          "work": 403,
+          "noise": 499
+        },
+        "portal": {
+          "invoices": [],
+          "contractors": [],
+          "hiddenInvoices": [],
+          "hiddenContractors": [],
+          "invoiceEdits": {},
+          "contractorEdits": {}
+        },
+        "artifacts": []
+      }
+    },
+    {
+      "id": "lvlmxbu4m08",
+      "name": "1. Создание сообщества",
+      "savedAt": 1796978576586,
+      "diagram": {
+        "next": 55,
+        "people": [
+          {
+            "id": "p35",
+            "name": "Левина Дарья",
+            "email": "levina.d@example.ru",
+            "employee": false,
+            "dept": ""
+          }
+        ],
+        "nodes": [
+          {
+            "id": "s2",
+            "kind": "scene",
+            "lane": "work",
+            "x": 1021.1678314208984,
+            "y": 692.5104675292969,
+            "type": "community",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "tg-darya",
+            "summary": "",
+            "text": " Создай своё первое сообщество, дай ему название и описание. Если сообщество не создано ",
+            "files": [],
+            "persona": "community",
+            "prompt": "Тебе нужно помочь игроку создать патриотическое сообщество - канал. Поэтому давай советы, если нужно. Объясняй важность этого.\nКогда игрок создал канал, посмотри на название и описание канала. Если это будет что-то не патриотическое, то прокомментируй это и скажи, почему это не подходит. Пустое описание - нормально. Если игрок много раз делает что-то не так, то предложи пару вариантов и спроси, что игрок думает об этом.",
+            "w": 360,
+            "h": 108,
+            "offerFiles": [],
+            "expectFiles": [],
+            "actionGroups": [
+              {
+                "id": "ag3",
+                "actions": []
+              }
+            ],
+            "tasks": [
+              {
+                "id": "t7",
+                "title": "Создать своё первое сообщество",
+                "text": "",
+                "required": true
+              }
+            ],
+            "start": "",
+            "room": "",
+            "doneTasks": [],
+            "scales": [
+              {
+                "scale": "scmxd5txbk",
+                "delta": 2
+              }
+            ],
+            "outcomes": [
+              {
+                "id": "o9",
+                "name": "Сделано",
+                "expectFiles": [],
+                "actionGroups": [
+                  {
+                    "id": "ag3",
+                    "actions": [
+                      "a25"
+                    ]
+                  }
+                ],
+                "states": [],
+                "scales": [
+                  {
+                    "scale": "scmxd46ldf",
+                    "delta": 1
+                  }
+                ]
+              }
+            ],
+            "quiet": [],
+            "timeWatch": true
+          },
+          {
+            "id": "a5",
+            "kind": "action",
+            "lane": "work",
+            "x": 172.47048950195312,
+            "y": 690.3038635253906,
+            "type": "vpn",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "parts": [
+              {
+                "type": "pc",
+                "vpnOn": true,
+                "act": "boot",
+                "to": "",
+                "cc": "",
+                "subject": "",
+                "summary": "",
+                "contractor": "",
+                "ok": true,
+                "partyName": "",
+                "inn": "",
+                "bank": "",
+                "bik": "",
+                "ks": "",
+                "rs": "",
+                "artifact": "",
+                "paid": true,
+                "files": []
+              }
+            ],
+            "doneTasks": []
+          },
+          {
+            "id": "a19",
+            "kind": "action",
+            "lane": "work",
+            "x": 621.8706512451172,
+            "y": 696.0113830566406,
+            "type": "vpn",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "parts": [
+              {
+                "type": "community",
+                "vpnOn": true,
+                "act": "login",
+                "to": "",
+                "cc": "",
+                "subject": "",
+                "summary": "",
+                "contractor": "",
+                "ok": true,
+                "partyName": "",
+                "inn": "",
+                "bank": "",
+                "bik": "",
+                "ks": "",
+                "rs": "",
+                "artifact": "",
+                "paid": true,
+                "files": [],
+                "kind": ""
+              }
+            ],
+            "doneTasks": [
+              "t37"
+            ]
+          },
+          {
+            "id": "a25",
+            "kind": "action",
+            "lane": "work",
+            "x": 735.6077117919922,
+            "y": 503.1658172607422,
+            "type": "vpn",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "parts": [
+              {
+                "type": "community",
+                "vpnOn": true,
+                "act": "create",
+                "to": "",
+                "cc": "",
+                "subject": "Патриотическая тема. Недопустимо что-то развлекательное или похабное.",
+                "summary": "",
+                "contractor": "",
+                "ok": true,
+                "partyName": "",
+                "inn": "",
+                "bank": "",
+                "bik": "",
+                "ks": "",
+                "rs": "",
+                "artifact": "",
+                "paid": true,
+                "files": [],
+                "kind": "public",
+                "about": "Патриотическая тема. Недопустимо что-то развлекательное или похабное."
+              }
+            ],
+            "doneTasks": [
+              "t7"
+            ],
+            "scales": [
+              {
+                "scale": "scmxd5txbk",
+                "delta": 3
+              }
+            ]
+          },
+          {
+            "id": "e33",
+            "kind": "event",
+            "lane": "work",
+            "x": 384.4966278076172,
+            "y": 936.5581970214844,
+            "type": "mail",
+            "vpnOn": true,
+            "to": "",
+            "cc": "p35",
+            "from": "",
+            "summary": "",
+            "text": "Привет, {имя}!\nМеня зовут Дарья, я твой наставник. Буду тебе помогать создавать патриотические сообщества. Первым делом, авторизуйся в приложении \"Сообщество\". Я тебе дальше там напишу.\n\nС Уважением,\nДарья",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "tasks": [
+              {
+                "id": "t37",
+                "title": "Авторизоваться в мессенджере",
+                "text": "",
+                "required": true
+              }
+            ],
+            "subject": "Приветствую!"
+          },
+          {
+            "id": "s39",
+            "kind": "scene",
+            "lane": "work",
+            "x": 1936.176254272461,
+            "y": 729.3055801391602,
+            "type": "community",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "tg-darya",
+            "summary": "",
+            "text": "Молодец, крутое название канала! Теперь позови туда друзей из своих контактов. Ведь канал — это ведь общественная. ",
+            "files": [],
+            "persona": "community",
+            "prompt": "",
+            "w": 360,
+            "h": 108,
+            "offerFiles": [],
+            "expectFiles": [],
+            "actionGroups": [
+              {
+                "id": "ag40",
+                "actions": []
+              }
+            ],
+            "states": [],
+            "tasks": [
+              {
+                "id": "t42",
+                "title": "Добавить хотя бы одного человека из контактов в канал",
+                "text": "",
+                "required": true
+              }
+            ],
+            "doneTasks": [],
+            "start": "",
+            "room": "",
+            "replyId": "lead"
+          },
+          {
+            "id": "a44",
+            "kind": "action",
+            "lane": "work",
+            "x": 1629.166748046875,
+            "y": 845.6944885253906,
+            "type": "vpn",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "parts": [
+              {
+                "type": "community",
+                "vpnOn": true,
+                "act": "add",
+                "to": "tg-anya",
+                "cc": "",
+                "subject": "",
+                "summary": "",
+                "contractor": "",
+                "ok": true,
+                "partyName": "",
+                "inn": "",
+                "bank": "",
+                "bik": "",
+                "ks": "",
+                "rs": "",
+                "artifact": "",
+                "paid": true,
+                "files": [],
+                "kind": ""
+              }
+            ],
+            "doneTasks": []
+          },
+          {
+            "id": "a45",
+            "kind": "action",
+            "lane": "work",
+            "x": 1622.9774780273438,
+            "y": 976.3325500488281,
+            "type": "vpn",
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "w": 210,
+            "h": 96,
+            "parts": [
+              {
+                "type": "community",
+                "vpnOn": true,
+                "act": "add",
+                "to": "",
+                "cc": "",
+                "subject": "",
+                "summary": "",
+                "contractor": "",
+                "ok": true,
+                "partyName": "",
+                "inn": "",
+                "bank": "",
+                "bik": "",
+                "ks": "",
+                "rs": "",
+                "artifact": "",
+                "paid": true,
+                "files": [],
+                "kind": ""
+              }
+            ],
+            "doneTasks": []
+          },
+          {
+            "id": "l54",
+            "kind": "life",
+            "lane": "work",
+            "x": 1047.313416481018,
+            "y": 879.3568420410156,
+            "type": {
+              "channel": "player",
+              "startLevel": 0,
+              "startSubs": 0,
+              "perLevel": 1,
+              "viewShare": 60,
+              "repeatAbout": "Пост повторяет мысль уже опубликованных постов этого канала.",
+              "postGood": {
+                "about": "Патриотическая тема. Тема, похо",
+                "level": 1,
+                "share": 20,
+                "scales": []
+              },
+              "postNeutral": {
+                "about": "",
+                "level": 0,
+                "share": 4,
+                "scales": []
+              },
+              "postBad": {
+                "about": "",
+                "level": -1,
+                "share": 1,
+                "scales": []
+              },
+              "repeat": {
+                "about": "",
+                "level": -1,
+                "share": 0,
+                "scales": []
+              },
+              "commentGood": {
+                "about": "",
+                "level": 0.2,
+                "share": 0,
+                "scales": []
+              },
+              "commentNeutral": {
+                "about": "",
+                "level": 0,
+                "share": 0,
+                "scales": []
+              },
+              "commentBad": {
+                "about": "",
+                "level": -0.4,
+                "share": 0,
+                "scales": []
+              },
+              "ignoreSeconds": 180,
+              "ignoreLevel": -0.5,
+              "windowSeconds": 300,
+              "paceLevel": 0.5,
+              "rareLevel": -0.5,
+              "quietBelow": 0,
+              "talkAbove": 4
+            },
+            "vpnOn": true,
+            "to": "",
+            "cc": "",
+            "from": "",
+            "summary": "",
+            "text": "",
+            "files": [],
+            "channel": "player",
+            "startLevel": 0,
+            "startSubs": 0,
+            "perLevel": 1,
+            "viewShare": 80,
+            "repeatAbout": "Пост повторяет мысль уже опубликованных постов этого канала.",
+            "postGood": {
+              "about": "Патриотическая тема. Тема, похо",
+              "level": 1,
+              "share": 20,
+              "scales": []
+            },
+            "postNeutral": {
+              "about": "",
+              "level": 0,
+              "share": 4,
+              "scales": []
+            },
+            "postBad": {
+              "about": "",
+              "level": -1,
+              "share": 1,
+              "scales": []
+            },
+            "repeat": {
+              "about": "",
+              "level": -1,
+              "share": 0,
+              "scales": []
+            },
+            "commentGood": {
+              "about": "",
+              "level": 0.2,
+              "share": 0,
+              "scales": []
+            },
+            "commentNeutral": {
+              "about": "",
+              "level": 0,
+              "share": 0,
+              "scales": []
+            },
+            "commentBad": {
+              "about": "",
+              "level": -0.4,
+              "share": 0,
+              "scales": []
+            },
+            "ignoreSeconds": 180,
+            "ignoreLevel": -0.5,
+            "windowSeconds": 300,
+            "paceLevel": 0.5,
+            "rareLevel": -0.5,
+            "quietBelow": 0,
+            "talkAbove": 4,
+            "w": 210,
+            "h": 96
+          }
+        ],
+        "edges": [
+          {
+            "id": "e21",
+            "from": "a19",
+            "to": "s2",
+            "delay": 5,
+            "fromPin": "",
+            "fromT": 0.4236103631312544,
+            "toT": 0.9436426733294109
+          },
+          {
+            "id": "e34",
+            "from": "a5",
+            "to": "e33",
+            "delay": 5,
+            "fromPin": "",
+            "fromT": 0.6715686274509803,
+            "toT": 0.9166964861302594
+          },
+          {
+            "id": "e36",
+            "from": "e33",
+            "to": "a19",
+            "delay": 0,
+            "fromPin": "",
+            "fromT": 0.43361080394071694,
+            "toT": 0.6715686274509803
+          },
+          {
+            "id": "e43",
+            "from": "s2",
+            "to": "s39",
+            "delay": 2,
+            "fromPin": "o9",
+            "fromT": 0.4423076923076923,
+            "toT": 0.9431571715917343
+          }
+        ],
+        "person": null,
+        "settings": {
+          "vpnCode": "NORD-VPN-19",
+          "portalPassword": "Welcome2026!",
+          "portalStart": false,
+          "vpnCodeSet": false,
+          "vpnOn": false,
+          "community": {
+            "people": [
+              {
+                "id": "tg-anya",
+                "name": "Аня Волкова",
+                "handle": "anya",
+                "status": "была недавно",
+                "bio": "Ищу историю своего края.",
+                "prompt": "Тебя зовут Аня. Ты - школьница, очень доброжелательная и общительная. Живёшь в Москве, любишь историю России. поддерживаешь все разговоры. Любишь сама задавать вопросы, а если собеседник чего-то не знает, то кратко и с интересом рассказываешь это ему. Тебе нравятся патриотические темы. То, что является патриотичным и продвигающим Россию, ты уважаешь. То, что дискредетирует Россию - ты не уважаешь."
+              },
+              {
+                "id": "tg-timur",
+                "name": "Тимур Сафин",
+                "handle": "timur",
+                "status": "был недавно",
+                "bio": "Волонтёр поискового отряда.",
+                "prompt": "Тебя зовут Тимур. ты школьник. Очень хочешь стать спасателем, когда вырастешь. Сейчас являешься волонтёром поискового отряда. Любишь помогать людям.  поддерживаешь все разговоры. Любишь сам задавать вопросы, а если собеседник чего-то не знает, то кратко и с интересом рассказываешь это ему. Тебе нравятся патриотические темы. То, что является патриотичным и продвигающим Россию, ты уважаешь. То, что дискредетирует Россию - ты не уважаешь."
+              },
+              {
+                "id": "tg-darya",
+                "name": "Дарья Левина",
+                "handle": "darya",
+                "status": "на связи",
+                "bio": "Наставник. Помогает собрать сообщество и держать его в безопасности.",
+                "prompt": "Тебя зовут Дарья Левина, ты наставник игрока. Помогаешь придумать сообщество и вести его спокойно: не публиковать адрес, школу и документы, не открывать странные ссылки, не верить срочным просьбам от незнакомых. Говоришь коротко, по-доброму и по делу. Не пугаешь и не просишь личные данные."
+              }
+            ],
+            "channels": [
+              {
+                "id": "tgch-n26",
+                "title": "Новый канал",
+                "about": "",
+                "kind": "public",
+                "members": [
+                  "tg-darya",
+                  "tg-anya",
+                  "tg-timur"
+                ],
+                "posts": []
+              }
+            ]
+          },
+          "tasksWhen": "always",
+          "refine": {
+            "v": 1,
+            "people": {
+              "hide": [
+                "p-irina",
+                "p-sergey",
+                "p-marina",
+                "p-kirill",
+                "p-support",
+                "p-olga",
+                "p-oleg",
+                "p-ilya"
+              ],
+              "add": [
+                {
+                  "id": "p35",
+                  "name": "Левина Дарья",
+                  "email": "levina.d@example.ru",
+                  "employee": false,
+                  "dept": ""
+                }
+              ]
+            },
+            "channels": {
+              "hide": [],
+              "add": []
+            },
+            "community": {
+              "people": {
+                "hide": [],
+                "add": [
+                  {
+                    "id": "tg-anya",
+                    "name": "Аня Волкова",
+                    "handle": "anya",
+                    "status": "была недавно",
+                    "bio": "Ищу историю своего края.",
+                    "prompt": "Тебя зовут Аня. Ты - школьница, очень доброжелательная и общительная. Живёшь в Москве, любишь историю России. поддерживаешь все разговоры. Любишь сама задавать вопросы, а если собеседник чего-то не знает, то кратко и с интересом рассказываешь это ему. Тебе нравятся патриотические темы. То, что является патриотичным и продвигающим Россию, ты уважаешь. То, что дискредетирует Россию - ты не уважаешь."
+                  },
+                  {
+                    "id": "tg-timur",
+                    "name": "Тимур Сафин",
+                    "handle": "timur",
+                    "status": "был недавно",
+                    "bio": "Волонтёр поискового отряда.",
+                    "prompt": "Тебя зовут Тимур. ты школьник. Очень хочешь стать спасателем, когда вырастешь. Сейчас являешься волонтёром поискового отряда. Любишь помогать людям.  поддерживаешь все разговоры. Любишь сам задавать вопросы, а если собеседник чего-то не знает, то кратко и с интересом рассказываешь это ему. Тебе нравятся патриотические темы. То, что является патриотичным и продвигающим Россию, ты уважаешь. То, что дискредетирует Россию - ты не уважаешь."
+                  },
+                  {
+                    "id": "tg-darya",
+                    "name": "Дарья Левина",
+                    "handle": "darya",
+                    "status": "на связи",
+                    "bio": "Наставник. Помогает собрать сообщество и держать его в безопасности.",
+                    "prompt": "Тебя зовут Дарья Левина, ты наставник игрока. Помогаешь придумать сообщество и вести его спокойно: не публиковать адрес, школу и документы, не открывать странные ссылки, не верить срочным просьбам от незнакомых. Говоришь коротко, по-доброму и по делу. Не пугаешь и не просишь личные данные."
+                  }
+                ]
+              },
+              "channels": {
+                "hide": [],
+                "add": [
+                  {
+                    "id": "tgch-n26",
+                    "title": "Новый канал",
+                    "about": "",
+                    "kind": "public",
+                    "members": [
+                      "tg-darya",
+                      "tg-anya",
+                      "tg-timur"
+                    ],
+                    "posts": []
+                  }
+                ]
+              }
+            }
+          },
+          "channelLife": {
+            "on": true,
+            "scale": "scmxd46ldf",
+            "postAbout": "",
+            "postDelta": 1,
+            "repeatAbout": "Пост повторяет мысль уже опубликованных постов этого канала.",
+            "repeatDelta": -1,
+            "missDelta": -2,
+            "replyAbout": "",
+            "replyDelta": 1,
+            "harshAbout": "",
+            "harshDelta": -2,
+            "ignoreSeconds": 180,
+            "ignoreDelta": -1,
+            "windowSeconds": 300,
+            "paceDelta": 1,
+            "rareDelta": -1,
+            "quietBelow": 0,
+            "talkAbove": 4,
+            "joinAt": 6,
+            "joinStep": 3,
+            "leaveBelow": -2
+          }
+        },
+        "lanes": {
+          "fraud": 413,
+          "work": 816,
+          "noise": 331
+        },
+        "portal": {
+          "invoices": [],
+          "contractors": [],
+          "hiddenInvoices": [],
+          "hiddenContractors": [],
+          "invoiceEdits": {},
+          "contractorEdits": {}
+        },
+        "artifacts": []
+      }
+    }
+  ]
+}
