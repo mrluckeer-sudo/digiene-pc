@@ -3,6 +3,29 @@
   const HOME = "env-company";
   const PLAYER_PHONE = "+7 916 450-12-08";
 
+  const FACES = [
+    { group: "Мужские", file: "assets/people/man_5.png" },
+    { group: "Мужские", file: "assets/people/man_6.png" },
+    { group: "Женские", file: "assets/people/woman_4.png" },
+    { group: "Женские", file: "assets/people/woman_5.png" },
+    { group: "Женские", file: "assets/people/woman_6.png" },
+    { group: "Животные", file: "assets/people/animal_cat.jpg" },
+    { group: "Животные", file: "assets/people/animal_fox.jpg" },
+    { group: "Животные", file: "assets/people/animal_owl.jpg" },
+    { group: "Животные", file: "assets/people/animal_dog.jpg" },
+    { group: "Знаки", file: "assets/people/abstract_ring.jpg" },
+    { group: "Знаки", file: "assets/people/abstract_sun.jpg" }
+  ];
+
+  const STOCK = [
+    { id: "office-morning", file: "assets/desktop_wallpapers_6pack/wall_office_morning.jpg", name: "Утро в офисе", category: "Офис", about: "Светлый офис утром: рабочий стол у окна, мягкий дневной свет, людей нет." },
+    { id: "office-evening", file: "assets/desktop_wallpapers_6pack/wall_office_evening.jpg", name: "Вечер в офисе", category: "Офис", about: "Офис вечером: тёплые лампы, пустые столы, за окном темно." },
+    { id: "home", file: "assets/desktop_wallpapers_6pack/wall_home.jpg", name: "Дома", category: "Дом", about: "Жилая комната, домашний свет, мебель, людей нет." },
+    { id: "pale", file: "assets/desktop_wallpapers_6pack/wall_light.jpg", name: "Светлая стена", category: "Свет", about: "Почти белая светлая поверхность, мало деталей." },
+    { id: "warm", file: "assets/desktop_wallpapers_6pack/wall_warm.jpg", name: "Тёплый свет", category: "Свет", about: "Тёплый янтарный свет и мягкие тени, без людей и текста." },
+    { id: "dark", file: "assets/desktop_wallpapers_6pack/wall_dark.jpg", name: "Тёмная комната", category: "Ночь", about: "Тёмное помещение, мало света, ночная сцена без людей." }
+  ];
+
   const APPS = [
     { id: "mail", title: "Почта", icon: "assets/icons/icon-mail.png" },
     { id: "messenger", title: "Сообщения", icon: "assets/icons/icon-messenger.png" },
@@ -84,7 +107,8 @@
       onboard: Object.assign({}, item.onboard || {}),
       scenarioOrder: (item.scenarioOrder || []).slice(),
       directory: clone(shapeDirectory(item.directory)),
-      phone: String(item.phone || "").trim() || PLAYER_PHONE
+      phone: String(item.phone || "").trim() || PLAYER_PHONE,
+      stock: stockState(item)
     };
   }
 
@@ -112,6 +136,7 @@
     if (data.phone != null) item.phone = String(data.phone).trim() || PLAYER_PHONE;
     if (data.onboard && typeof data.onboard === "object") item.onboard = data.onboard;
     if (Array.isArray(data.scenarioOrder)) item.scenarioOrder = data.scenarioOrder.map(String);
+    if (data.stock && typeof data.stock === "object") item.stock = data.stock;
     if (data.directory && typeof data.directory === "object") {
       item.directory = shapeDirectory(data.directory);
       item.directory.v = 1;
@@ -170,6 +195,7 @@
       scenarioOrder: (item.scenarioOrder || []).slice(),
       directory: clone(shapeDirectory(item.directory)),
       phone: String(item.phone || "").trim() || PLAYER_PHONE,
+      stock: stockState(item),
       scenarios: (scenarios || []).map((level) => ({
         id: level.id,
         name: level.name || "Сценарий",
@@ -205,7 +231,8 @@
       onboard: data.onboard && typeof data.onboard === "object" ? data.onboard : {},
       scenarioOrder: mapped.length ? mapped : scenarios.map((level) => level.id),
       directory: shapeDirectory(data.directory),
-      phone: String(data.phone || "").trim() || PLAYER_PHONE
+      phone: String(data.phone || "").trim() || PLAYER_PHONE,
+      stock: data.stock && typeof data.stock === "object" ? data.stock : stockState(null)
     };
     item.directory.v = 1;
     item.directory.portalReady = true;
@@ -478,6 +505,52 @@
     };
   }
 
+  function faceGroups() {
+    const groups = {};
+    FACES.forEach((face) => {
+      if (!groups[face.group]) groups[face.group] = [];
+      groups[face.group].push(face.file);
+    });
+    return groups;
+  }
+
+  function stockState(item) {
+    const raw = item && item.stock && typeof item.stock === "object" ? item.stock : {};
+    const categories = Array.isArray(raw.categories) ? raw.categories.map((name) => String(name || "").trim()).filter(Boolean) : [];
+    return {
+      url: String(raw.url || "").trim() || "https://stock.nord.example",
+      title: String(raw.title || "").trim() || "Кадр",
+      categories: categories.length ? categories : ["Офис", "Дом", "Свет", "Ночь"],
+      images: raw.images && typeof raw.images === "object" ? raw.images : {}
+    };
+  }
+
+  function stockCards(item) {
+    const stock = stockState(item || currentItem());
+    return STOCK.map((base) => {
+      const over = stock.images[base.id] || {};
+      return {
+        id: base.id,
+        file: base.file,
+        name: base.name,
+        category: String(over.category || base.category || stock.categories[0] || "").trim(),
+        about: over.about != null ? String(over.about) : base.about,
+        on: over.on !== false
+      };
+    });
+  }
+
+  function stockSite() {
+    const item = currentItem();
+    const stock = stockState(item);
+    return {
+      url: stock.url,
+      title: stock.title,
+      categories: stock.categories.slice(),
+      images: stockCards(item).filter((card) => card.on)
+    };
+  }
+
   function phone() {
     const item = currentItem();
     return String(item && item.phone || "").trim() || PLAYER_PHONE;
@@ -531,6 +604,6 @@
   }
 
   window.NordEnvironment = {
-    APPS, HOME, read, write, peek, app, deskApps, scales, onboardText, onboardFields, list, select, create, remove, currentId, pack, adopt, directory, books, resolve, emptyRefine, phone
+    APPS, HOME, read, write, peek, app, deskApps, scales, onboardText, onboardFields, list, select, create, remove, currentId, pack, adopt, directory, books, resolve, emptyRefine, phone, faceGroups, stockCards, stockSite
   };
 }());

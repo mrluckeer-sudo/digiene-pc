@@ -50,6 +50,16 @@
   .book-grid input, .book-card input, .book-card textarea, .book-card select { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; font-weight: 500; }
   .checks { display: flex; flex-wrap: wrap; gap: 8px 14px; }
   .checks label { display: flex; align-items: center; gap: 6px; font-weight: 650; }
+  .face-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+  .face-picks button { width: 44px; height: 44px; padding: 0; border-radius: 12px; background: white; border: 2px solid transparent; }
+  .face-picks button.on { border-color: var(--teal); }
+  .face-picks img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; display: block; }
+  .stock-card { display: grid; grid-template-columns: 120px 1fr; gap: 12px; margin: 0 0 12px; padding: 12px; background: var(--paper); border-radius: 14px; }
+  .stock-card img { width: 120px; height: 80px; object-fit: cover; border-radius: 10px; background: #e4dfd4; }
+  .stock-card label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; }
+  .stock-card textarea, .stock-card select, .stock-card input[type="text"] { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font: inherit; font-weight: 500; }
+  .stock-top { display: flex; gap: 8px; align-items: center; }
+  #panel-stock .row input { flex: 1; min-width: 160px; height: 40px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; font: inherit; }
   @media (max-width: 800px) { .grid, .book-grid { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -68,6 +78,7 @@
     <button type="button" data-tab="apps">Приложения</button>
     <button type="button" data-tab="scales">Шкалы</button>
     <button type="button" data-tab="books">Справочники</button>
+    <button type="button" data-tab="stock">Сток</button>
     <button type="button" data-tab="onboard">Онбординг</button>
     <button type="button" data-tab="scenarios">Сценарии</button>
   </div>
@@ -75,6 +86,7 @@
   <section class="section panel" id="panel-apps"></section>
   <section class="section panel" id="panel-scales"></section>
   <section class="section panel" id="panel-books"></section>
+  <section class="section panel" id="panel-stock"></section>
   <section class="section panel" id="panel-onboard"></section>
   <section class="panel" id="panel-scenarios">
     <div class="row">
@@ -87,7 +99,7 @@
     <ul id="list"></ul>
   </section>
 </main>
-<script src="/js/environment.js?v=8"></script>
+<script src="/js/environment.js?v=9"></script>
 <script src="/js/portal-data.js"></script>
 <script src="/admin/level-file.js"></script>
 <script src="/admin/levels/invoice-fraud.js"></script>
@@ -500,6 +512,7 @@ function paintBooks() {
         ["Отдел", textInput(human.dept, (value) => { human.dept = value; save(); })]
       ], () => { dir.people.splice(index, 1); save(); paintBooks(); });
       card.appendChild(box);
+      card.appendChild(faceRow(human.avatar || "", (file) => { human.avatar = file; save(); paintBooks(); }));
       root.appendChild(card);
     });
     const add = document.createElement("button");
@@ -565,6 +578,7 @@ function paintBooks() {
         ["Промпт", textInput(human.prompt, (value) => { human.prompt = value; save(); }, true)]
       ], () => { dir.community.people.splice(index, 1); save(); paintBooks(); });
       card.appendChild(mark);
+      card.appendChild(faceRow(human.avatar || "", (file) => { human.avatar = file; save(); paintBooks(); }));
       root.appendChild(card);
     });
     const addPerson = document.createElement("button");
@@ -642,6 +656,117 @@ function paintBooks() {
   }
 }
 
+function faceRow(current, onPick) {
+  const row = document.createElement("div");
+  row.className = "face-picks";
+  const groups = NordEnvironment.faceGroups();
+  Object.keys(groups).forEach((title) => {
+    groups[title].forEach((file) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.title = title;
+      button.className = current === file ? "on" : "";
+      const photo = document.createElement("img");
+      photo.src = "/" + file;
+      photo.alt = "";
+      button.appendChild(photo);
+      button.addEventListener("click", () => onPick(file));
+      row.appendChild(button);
+    });
+  });
+  return row;
+}
+
+function paintStock() {
+  const root = document.getElementById("panel-stock");
+  root.replaceChildren();
+  const data = NordEnvironment.read();
+  const stock = data.stock;
+  const save = () => NordEnvironment.write(data);
+  root.append(Object.assign(document.createElement("h2"), { textContent: "Сайт с изображениями" }));
+  root.append(Object.assign(document.createElement("p"), { textContent: "Игрок открывает этот адрес в браузере. Галочка решает, попадёт ли картинка на сайт. Описание нужно модели: по нему она понимает, что на изображении." }));
+  const url = document.createElement("input");
+  url.type = "text";
+  url.value = stock.url;
+  url.addEventListener("input", () => { stock.url = url.value; save(); });
+  const urlLabel = document.createElement("label");
+  urlLabel.className = "field";
+  urlLabel.append(document.createTextNode("Адрес сайта"), url);
+  const title = document.createElement("input");
+  title.type = "text";
+  title.value = stock.title;
+  title.addEventListener("input", () => { stock.title = title.value; save(); });
+  const titleLabel = document.createElement("label");
+  titleLabel.className = "field";
+  titleLabel.append(document.createTextNode("Название"), title);
+  root.append(urlLabel, titleLabel);
+  root.append(Object.assign(document.createElement("h2"), { textContent: "Категории" }));
+  stock.categories.forEach((name, index) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = name;
+    input.addEventListener("input", () => { stock.categories[index] = input.value; save(); });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "ghost";
+    remove.textContent = "Убрать";
+    remove.addEventListener("click", () => {
+      stock.categories.splice(index, 1);
+      save();
+      paintStock();
+    });
+    row.append(input, remove);
+    root.appendChild(row);
+  });
+  const addCat = document.createElement("button");
+  addCat.type = "button";
+  addCat.className = "ghost";
+  addCat.textContent = "Новая категория";
+  addCat.addEventListener("click", () => {
+    stock.categories.push("Новая");
+    save();
+    paintStock();
+  });
+  root.appendChild(addCat);
+  root.append(Object.assign(document.createElement("h2"), { textContent: "Все изображения" }));
+  const names = stock.categories.map((name) => String(name || "").trim()).filter(Boolean);
+  NordEnvironment.stockCards().forEach((card) => {
+    const over = stock.images[card.id] || { on: card.on, category: card.category, about: card.about };
+    if (!stock.images[card.id]) stock.images[card.id] = over;
+    const box = document.createElement("article");
+    box.className = "stock-card";
+    const photo = document.createElement("img");
+    photo.src = "/" + card.file;
+    photo.alt = "";
+    const fields = document.createElement("div");
+    const top = document.createElement("label");
+    top.className = "stock-top";
+    const mark = document.createElement("input");
+    mark.type = "checkbox";
+    mark.checked = over.on !== false;
+    mark.addEventListener("change", () => { over.on = mark.checked; save(); });
+    top.append(mark, document.createTextNode(card.name + " — на сайте"));
+    const category = document.createElement("select");
+    const options = names.includes(over.category) ? names.slice() : names.concat(over.category).filter(Boolean);
+    options.forEach((name) => category.appendChild(new Option(name, name)));
+    category.value = over.category || options[0] || "";
+    category.addEventListener("change", () => { over.category = category.value; save(); });
+    const categoryLabel = document.createElement("label");
+    categoryLabel.append(document.createTextNode("Категория"), category);
+    const about = document.createElement("textarea");
+    about.rows = 3;
+    about.value = over.about || "";
+    about.addEventListener("input", () => { over.about = about.value; save(); });
+    const aboutLabel = document.createElement("label");
+    aboutLabel.append(document.createTextNode("Описание для модели"), about);
+    fields.append(top, categoryLabel, aboutLabel);
+    box.append(photo, fields);
+    root.appendChild(box);
+  });
+}
+
 let tab = "about";
 
 function showTab(next) {
@@ -652,6 +777,7 @@ function showTab(next) {
   if (next === "apps") paintApps();
   if (next === "scales") paintScales();
   if (next === "books") paintBooks();
+  if (next === "stock") paintStock();
   if (next === "onboard") paintOnboard();
   if (next === "scenarios") paintLevels();
 }

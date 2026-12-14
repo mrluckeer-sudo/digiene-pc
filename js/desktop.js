@@ -22,9 +22,11 @@ const APPS = [
   { id: "review", title: "Разбор", icon: "assets/icons/icon-security.png", desk: false }
 ];
 
-const PLAYER_FACES = {
+const PLAYER_FACES = window.NordEnvironment && typeof NordEnvironment.faceGroups === "function" ? NordEnvironment.faceGroups() : {
   "Мужские": ["assets/people/man_5.png", "assets/people/man_6.png"],
-  "Женские": ["assets/people/woman_4.png", "assets/people/woman_5.png", "assets/people/woman_6.png"]
+  "Женские": ["assets/people/woman_4.png", "assets/people/woman_5.png", "assets/people/woman_6.png"],
+  "Животные": ["assets/people/animal_cat.jpg", "assets/people/animal_fox.jpg", "assets/people/animal_owl.jpg", "assets/people/animal_dog.jpg"],
+  "Знаки": ["assets/people/abstract_ring.jpg", "assets/people/abstract_sun.jpg"]
 };
 
 const PEOPLE = {
@@ -199,7 +201,8 @@ function mount() {
       refreshBadges();
     }
   });
-  document.getElementById("who").addEventListener("click", () => openApp("settings"));
+  const who = document.getElementById("who");
+  if (who) who.addEventListener("click", () => openApp("settings"));
   const deskSettings = document.getElementById("deskSettings");
   if (deskSettings) deskSettings.addEventListener("click", () => openApp("settings"));
   document.getElementById("noteList").addEventListener("click", (event) => {
@@ -233,15 +236,14 @@ function applyIcons() {
 }
 
 function paintWho() {
-  const name = [state.name, state.surname].filter((part) => part && part.trim()).join(" ");
-  document.getElementById("whoName").textContent = name || "Сотрудник";
+  const nameNode = document.getElementById("whoName");
   const mark = document.getElementById("whoMark");
+  if (!nameNode || !mark) return;
+  const name = [state.name, state.surname].filter((part) => part && part.trim()).join(" ");
+  nameNode.textContent = name || "Сотрудник";
   mark.replaceChildren();
-  if (state.avatar) {
-    mark.appendChild(img(state.avatar, ""));
-  } else {
-    mark.textContent = (name || "С").slice(0, 1).toUpperCase();
-  }
+  if (state.avatar) mark.appendChild(img(state.avatar, ""));
+  else mark.textContent = (name || "С").slice(0, 1).toUpperCase();
 }
 
 function facePicker(onPick) {
@@ -706,19 +708,103 @@ function replyFor(id, text) {
   return "Если это была ссылка, лучше перескажи своими словами. Я открою сама, только когда пойму, от кого она.";
 }
 
+function siteKey(value) {
+  return String(value || "").trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "").toLowerCase();
+}
+
+function paintStock(page, site) {
+  page.classList.add("stock-page");
+  const open = site.images.find((item) => item.id === state.browserShot);
+  if (open) {
+    const view = el("div", "stock-view");
+    const close = el("button", "stock-close", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "Закрыть");
+    close.addEventListener("click", () => {
+      state.browserShot = "";
+      paint("browser");
+    });
+    const shot = img(open.file, open.name);
+    const bar = el("div", "stock-bar");
+    const save = el("button", "btn", "Скачать");
+    save.type = "button";
+    save.addEventListener("click", () => {
+      if (window.Workplace && typeof Workplace.downloadStock === "function") Workplace.downloadStock(open);
+    });
+    bar.append(el("b", "", open.name), save);
+    view.append(close, shot, bar);
+    page.appendChild(view);
+    return;
+  }
+  page.append(el("h2", "", site.title), el("p", "k", site.url));
+  const names = site.categories.slice();
+  site.images.forEach((image) => {
+    if (image.category && !names.includes(image.category)) names.push(image.category);
+  });
+  let shown = 0;
+  names.forEach((name) => {
+    const rows = site.images.filter((image) => image.category === name);
+    if (!rows.length) return;
+    shown += rows.length;
+    const block = el("section", "stock-cat");
+    block.appendChild(el("h3", "", name));
+    const grid = el("div", "stock-grid");
+    rows.forEach((image) => {
+      const button = el("button", "stock-thumb");
+      button.type = "button";
+      button.append(img(image.file, image.name), el("span", "", image.name));
+      button.addEventListener("click", () => {
+        state.browserShot = image.id;
+        paint("browser");
+      });
+      grid.appendChild(button);
+    });
+    block.appendChild(grid);
+    page.appendChild(block);
+  });
+  if (!shown) page.appendChild(el("p", "", "На сайте пока нет изображений."));
+}
+
 function paintBrowser(body) {
   if (window.Stage1 && Stage1.paintBrowser(body)) return;
+  if (!state.browserTouched) {
+    state.browserTouched = true;
+    if (!state.browserUrl || state.browserUrl === "https://portal.nord.example") {
+      state.browserUrl = "";
+      state.browserShot = "";
+    }
+    persist();
+  }
   const bar = el("form", "addr");
   const input = document.createElement("input");
-  input.value = state.browserUrl || "https://portal.nord.example";
+  input.value = state.browserUrl || "";
+  input.placeholder = "Адрес";
   input.spellcheck = false;
   const go = el("button", "btn", "Открыть");
   go.type = "submit";
   const page = el("div", "page");
   function show(url) {
+    const next = String(url || "").trim();
+    if (!next) {
+      state.browserUrl = "";
+      state.browserShot = "";
+      persist();
+      page.replaceChildren();
+      page.className = "page";
+      return;
+    }
+    if (siteKey(next) !== siteKey(state.browserUrl)) state.browserShot = "";
+    state.browserUrl = next;
+    persist();
     page.replaceChildren();
-    const ours = /portal\.nord\.example/i.test(url);
-    page.append(el("p", "k", url.trim() || "пустой адрес"), el("h2", "", ours ? "Портал НОРД" : "Адрес вне контура компании"));
+    page.className = "page";
+    const site = window.NordEnvironment && typeof NordEnvironment.stockSite === "function" ? NordEnvironment.stockSite() : null;
+    if (site && siteKey(next) === siteKey(site.url)) {
+      paintStock(page, site);
+      return;
+    }
+    const ours = /portal\.nord\.example/i.test(next);
+    page.append(el("p", "k", next), el("h2", "", ours ? "Портал НОРД" : "Адрес вне контура компании"));
     page.appendChild(el("p", "", ours
       ? "Внутренний сайт. Реквизиты, кадры и обновления берут отсюда."
       : "Страница открылась в тренажёре и ничего не отправила. Рабочие сервисы живут на адресе портала."));
@@ -728,7 +814,7 @@ function paintBrowser(body) {
     event.preventDefault();
     show(input.value);
   });
-  show(input.value);
+  if (String(state.browserUrl || "").trim()) show(state.browserUrl);
   body.append(bar, page);
 }
 
@@ -803,18 +889,26 @@ function paintPortal(body) {
 }
 
 const WALLS = [
-  { id: "office", name: "Офис", light: false },
-  { id: "night", name: "Ночь", light: false },
-  { id: "morning", name: "Утро", light: true },
+  { id: "office-morning", name: "Утро в офисе", light: true },
+  { id: "office-evening", name: "Вечер в офисе", light: false },
+  { id: "home", name: "Дома", light: true },
+  { id: "pale", name: "Светлый", light: true },
   { id: "warm", name: "Тёплый", light: true },
-  { id: "ink", name: "Чернила", light: false }
+  { id: "dark", name: "Тёмный", light: false }
 ];
+const WALL_LEGACY = { office: "office-morning", night: "dark", morning: "pale", light: "pale", ink: "dark" };
+
+function wallId() {
+  const saved = WALL_LEGACY[state.wall] || state.wall;
+  return WALLS.some((item) => item.id === saved) ? saved : "office-morning";
+}
 
 function applyWall() {
   const desk = document.getElementById("desk");
   if (!desk) return;
-  const id = WALLS.some((item) => item.id === state.wall) ? state.wall : "office";
+  const id = wallId();
   WALLS.forEach((item) => desk.classList.remove(`wall-${item.id}`));
+  ["office", "night", "morning", "ink"].forEach((old) => desk.classList.remove(`wall-${old}`));
   desk.classList.add(`wall-${id}`);
   desk.classList.toggle("wall-light", !!WALLS.find((item) => item.id === id && item.light));
 }
@@ -823,7 +917,7 @@ function paintSettings(body) {
   const box = el("div", "sheet narrow");
   box.append(el("h2", "", "Фон"));
   const picks = el("div", "wall-picks");
-  const current = WALLS.some((item) => item.id === state.wall) ? state.wall : "office";
+  const current = wallId();
   WALLS.forEach((wall) => {
     const button = el("button", `wall-pick wall-${wall.id}${wall.id === current ? " on" : ""}`, wall.name);
     button.type = "button";
@@ -836,54 +930,6 @@ function paintSettings(body) {
     picks.appendChild(button);
   });
   box.appendChild(picks);
-  box.append(el("h2", "", "Рабочее место"), el("p", "", "Имя видно на панели. Пока оно хранится только в этой вкладке."));
-  const form = el("form", "composer stack");
-  const input = document.createElement("input");
-  input.value = state.name;
-  input.placeholder = "Как к вам обращаться";
-  const save = el("button", "btn", "Сохранить");
-  save.type = "submit";
-  const note = el("p", "quiet", "");
-  form.append(el("p", "k", "Аватар"), facePicker((src) => {
-    state.avatar = src;
-    persist();
-    paintWho();
-    if (wins.has("messenger")) paint("messenger");
-  }), input, save);
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    state.name = input.value.trim();
-    persist();
-    paintWho();
-    note.textContent = "Имя обновлено.";
-  });
-  const roles = el("div", "choices");
-  ROLES.forEach(([id, title]) => {
-    const label = el("label", "choice");
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.checked = state.roles.includes(id);
-    input.addEventListener("change", () => {
-      state.roles = ROLES.map(([role]) => role).filter((role) => roles.querySelector(`[data-role="${role}"]`).checked);
-      persist();
-    });
-    input.dataset.role = id;
-    label.append(input, el("span", "", title));
-    roles.appendChild(label);
-  });
-  const reset = el("button", "btn ghost", "Сбросить прогресс");
-  reset.type = "button";
-  const warn = el("p", "quiet", "Имя, почта, файлы, чаты и оплаты этой вкладки сотрутся. Снова начнётся первый рабочий день.");
-  reset.addEventListener("click", () => {
-    if (reset.dataset.sure !== "1") {
-      reset.dataset.sure = "1";
-      reset.textContent = "Точно сбросить";
-      return;
-    }
-    sessionStorage.removeItem(KEY);
-    location.reload();
-  });
-  box.append(form, note, el("h2", "", "Твой рабочий день"), roles, reset, warn);
   body.appendChild(box);
 }
 
@@ -946,8 +992,9 @@ function rememberMissed(options) {
 function toast(options) {
   const layer = document.getElementById("toasts");
   if (!layer) return;
-  const node = el("button", "toast");
-  node.type = "button";
+  const node = el("div", "toast");
+  const open = el("button", "toast-open");
+  open.type = "button";
   const app = appById(options.app);
   const mark = el("span", "toast-mark");
   if (options.icon) mark.appendChild(img(options.icon, ""));
@@ -956,11 +1003,15 @@ function toast(options) {
     badge.className = options.icon ? "badge" : "";
     mark.appendChild(badge);
   }
-  if (mark.childNodes.length) node.appendChild(mark);
+  if (mark.childNodes.length) open.appendChild(mark);
   const text = el("span", "toast-text");
   if (app) text.appendChild(el("i", "", app.title));
   text.append(el("b", "", options.title), el("span", "", options.text));
-  node.appendChild(text);
+  open.appendChild(text);
+  const dismiss = el("button", "toast-x", "×");
+  dismiss.type = "button";
+  dismiss.setAttribute("aria-label", "Закрыть");
+  node.append(open, dismiss);
   let gone = false;
   let opened = false;
   function close() {
@@ -969,9 +1020,7 @@ function toast(options) {
     node.classList.add("out");
     window.setTimeout(() => node.remove(), 260);
   }
-  node.addEventListener("click", () => {
-    opened = true;
-    close();
+  function follow() {
     if (typeof options.onClick === "function") {
       options.onClick();
       return;
@@ -998,6 +1047,15 @@ function toast(options) {
       }
     }
     if (options.app) openApp(options.app);
+  }
+  open.addEventListener("click", () => {
+    opened = true;
+    close();
+    follow();
+  });
+  dismiss.addEventListener("click", () => {
+    opened = true;
+    close();
   });
   layer.appendChild(node);
   window.setTimeout(() => {

@@ -184,11 +184,31 @@
   }
 
   function fileArt(node) {
-    if (node.type !== "file") return "assets/icons/icon-files.png";
+    if (node && node.kind === "image" && node.preview) return node.preview;
+    if (!node || node.type !== "file") return "assets/icons/icon-files.png";
     if (node.kind === "pdf") return "assets/files/file-pdf.png";
     if (node.kind === "exe") return "assets/files/file-exe.png";
     if (node.kind === "xls") return "assets/files/file-xls.png";
     return "assets/files/file-doc.png";
+  }
+
+  function isPicture(file) {
+    if (!file || !file.preview) return false;
+    if (file.kind === "image") return true;
+    return /\.(jpe?g|png|webp|gif)(\?|$)/i.test(`${file.name || ""} ${file.preview || ""}`);
+  }
+
+  function shotPhoto(file, className) {
+    const picture = file.preview || "";
+    if (!picture) return null;
+    const button = el("button", className || "shot-photo");
+    button.type = "button";
+    button.appendChild(img(picture, file.name || ""));
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      Desk.openPreview(picture);
+    });
+    return button;
   }
 
   function renderDesk() {
@@ -524,6 +544,24 @@
     const layer = document.getElementById("preview");
     layer.replaceChildren(invoiceSheet(bill));
     layer.hidden = false;
+  }
+
+  function downloadStock(image) {
+    if (!image || !image.file) return;
+    const id = `stock-${image.id}`;
+    if (!state.nodes[id]) {
+      state.nodes[id] = {
+        id,
+        type: "file",
+        name: `${image.name || "Изображение"}.jpg`,
+        parent: "stockbin",
+        kind: "image",
+        preview: image.file,
+        about: image.about || ""
+      };
+      persist();
+    }
+    saveAttachment(id);
   }
 
   function saveAttachment(fileId) {
@@ -1667,6 +1705,18 @@
     const head = document.createElement("header");
     head.append(el("b", "", author.name), el("span", "", line.at || ""));
     body.appendChild(head);
+    const files = line.files || (line.file ? [line.file] : []);
+    const pictures = [];
+    const rest = [];
+    files.forEach((fileId) => {
+      const file = state.nodes[fileId];
+      if (isPicture(file)) pictures.push(file);
+      else rest.push(fileId);
+    });
+    pictures.forEach((file) => {
+      const photo = shotPhoto(file);
+      if (photo) body.appendChild(photo);
+    });
     if (line.text) {
       const text = el("p", "");
       text.appendChild(linkedChat(line.text));
@@ -1682,10 +1732,9 @@
       });
       body.appendChild(code);
     }
-    const files = line.files || (line.file ? [line.file] : []);
-    if (files.length) {
+    if (rest.length) {
       const row = el("div", "msg-files");
-      files.forEach((fileId) => row.appendChild(fileChip(fileId)));
+      rest.forEach((fileId) => row.appendChild(fileChip(fileId)));
       body.appendChild(row);
     }
     const more = el("button", "msg-more", "⋯");
@@ -2174,16 +2223,25 @@
     ["geo", "phone", "bio"].forEach((key) => {
       if (auth.privacy[key] !== "none" && auth.privacy[key] !== "contacts") auth.privacy[key] = "all";
     });
+    if (bag.notifyOn == null) bag.notifyOn = true;
+    if (!["message", "messenger", "mail", "bank", "system", "important"].includes(bag.notifySound)) bag.notifySound = "messenger";
     if (!bag.chats["tg-service"]) bag.chats["tg-service"] = [];
     if (bag.tab !== "settings" && bag.tab !== "contacts") bag.tab = "chats";
     return auth;
   }
 
-  function tgIssueCode(bag) {
+  function tgIssueCode(bag, purpose) {
     const auth = tgAuth(bag);
+    if (purpose) auth.codeFor = purpose;
+    const reason = {
+      register: "Код для регистрации",
+      login: "Код для входа",
+      change: "Код для смены пин-кода",
+      reset: "Код для сброса пин-кода"
+    }[auth.codeFor] || "Код подтверждения";
     auth.code = String(Math.floor(1000 + Math.random() * 9000));
     auth.sentAt = Date.now();
-    if (window.Desk && typeof Desk.sms === "function") Desk.sms({ from: "Сообщество", text: `Код: ${auth.code}` });
+    if (window.Desk && typeof Desk.sms === "function") Desk.sms({ from: "Сообщество", text: `${reason}: ${auth.code}` });
   }
 
   function tgSystem(bag, text) {
@@ -2192,14 +2250,15 @@
     return lines;
   }
 
-  function tgEnter(bag) {
+  function tgEnter(bag, toSettings) {
     const auth = tgAuth(bag);
     auth.in = true;
     auth.error = "";
     auth.draft = "";
     auth.code = "";
     auth.pinDraft = "";
-    bag.tab = "chats";
+    bag.tab = toSettings ? "settings" : "chats";
+    if (toSettings) bag.settings = "profile";
     const known = auth.devices.some((item) => item.id === "pc");
     if (!known) {
       auth.devices.push({ id: "pc", type: "Компьютер", at: Date.now() });
@@ -2213,7 +2272,7 @@
       tgFocus(pending);
       return;
     }
-    if (!known) {
+    if (!known && !toSettings) {
       bag.open = "tg-service";
       bag.screen = null;
       bag.tab = "chats";
@@ -2295,20 +2354,25 @@
 
   function tgAuthScreen(bag) {
     const auth = tgAuth(bag);
-    const step = auth.registered ? (auth.step === "login-code" ? "login-code" : "login") : (auth.step || "phone");
+    const kept = ["login", "login-code", "reset-code", "reset-pin", "reset-pin2"];
+    const step = auth.registered ? (kept.includes(auth.step) ? auth.step : "login") : (auth.step || "phone");
     const wrap = el("div", "tg-auth");
     const form = el("form", "tg-gate");
     const titles = {
       phone: ["Введите номер телефона для авторизации", ""],
-      code: [`Введите код, который пришёл в смс на номер ${auth.phone}`, ""],
+      code: [`Введите код для регистрации. Он пришёл в смс на номер ${auth.phone}`, ""],
       pin: ["Создайте пин для входа", ""],
       pin2: ["Повторите пин", ""],
-      twofa: ["Второй фактор", "Если включить, при каждом входе кроме пина придёт СМС с кодом."],
+      twofa: ["Второй фактор", "Если включить, при каждом входе и при смене пина придёт СМС с кодом."],
       login: ["Введите пин", ""],
-      "login-code": [`Введите код, который пришёл в смс на номер ${auth.phone}`, ""]
+      "login-code": [`Введите код для входа. Он пришёл в смс на номер ${auth.phone}`, ""],
+      "reset-code": [`Введите код для сброса пин-кода. Он пришёл в смс на номер ${auth.phone}`, ""],
+      "reset-pin": ["Придумайте новый пин", ""],
+      "reset-pin2": ["Повторите новый пин", ""]
     };
     const pair = titles[step] || titles.phone;
-    const pinStep = step === "pin" || step === "pin2" || step === "login";
+    const pinStep = step === "pin" || step === "pin2" || step === "login" || step === "reset-pin" || step === "reset-pin2";
+    const codeStep = step === "code" || step === "login-code" || step === "reset-code";
     if (pinStep) form.classList.add("pins");
     if (step !== "phone") {
       const back = el("button", "tg-leave", "‹ Назад");
@@ -2325,7 +2389,7 @@
       input.inputMode = "tel";
       input.placeholder = "+7 900 000-00-00";
       input.value = auth.draft || auth.phone || "";
-    } else if (step === "code" || step === "login-code") {
+    } else if (codeStep) {
       input.inputMode = "numeric";
       input.maxLength = 4;
       input.placeholder = "Код";
@@ -2347,13 +2411,13 @@
         auth.registered = true;
         auth.step = "login";
         tgReport("twofa", {});
-        tgEnter(bag);
+        tgEnter(bag, true);
       });
       no.addEventListener("click", () => {
         auth.twoFactor = false;
         auth.registered = true;
         auth.step = "login";
-        tgEnter(bag);
+        tgEnter(bag, true);
       });
       choice.append(yes, no);
       form.appendChild(choice);
@@ -2361,7 +2425,7 @@
       const submit = el("button", "btn", step === "phone" ? "Получить код" : step === "pin2" ? "Сохранить пин" : "Дальше");
       submit.type = "submit";
       form.appendChild(submit);
-      if (step === "code" || step === "login-code") {
+      if (codeStep) {
         const again = el("button", "btn ghost", "Прислать код ещё раз");
         again.type = "button";
         again.addEventListener("click", () => {
@@ -2373,6 +2437,19 @@
         });
         form.appendChild(again);
         tgCodeWait(again, auth);
+      }
+      if (step === "login") {
+        const forgot = el("button", "btn ghost", "Забыли пин-код?");
+        forgot.type = "button";
+        forgot.addEventListener("click", () => {
+          auth.draft = "";
+          auth.error = "";
+          auth.pinDraft = "";
+          auth.step = "reset-code";
+          tgIssueCode(bag, "reset");
+          Desk.paint("community");
+        });
+        form.appendChild(forgot);
       }
     }
     form.addEventListener("submit", (event) => {
@@ -2388,12 +2465,13 @@
         auth.draft = "";
         auth.error = "";
         auth.step = "code";
-        tgIssueCode(bag);
+        tgIssueCode(bag, "register");
         Desk.paint("community");
         return;
       }
-      if (step === "code" || step === "login-code") {
+      if (codeStep) {
         if (digits !== auth.code) {
+          auth.draft = "";
           auth.error = "Неверный код.";
           Desk.paint("community");
           return;
@@ -2402,7 +2480,10 @@
         auth.error = "";
         auth.code = "";
         if (step === "login-code") tgEnter(bag);
-        else {
+        else if (step === "reset-code") {
+          auth.step = "reset-pin";
+          Desk.paint("community");
+        } else {
           auth.step = "pin";
           Desk.paint("community");
         }
@@ -2413,20 +2494,20 @@
         Desk.paint("community");
         return;
       }
-      if (step === "pin") {
+      if (step === "pin" || step === "reset-pin") {
         auth.pinDraft = digits;
         auth.draft = "";
         auth.error = "";
-        auth.step = "pin2";
+        auth.step = step === "reset-pin" ? "reset-pin2" : "pin2";
         Desk.paint("community");
         return;
       }
-      if (step === "pin2") {
+      if (step === "pin2" || step === "reset-pin2") {
         if (digits !== auth.pinDraft) {
           auth.pinDraft = "";
           auth.draft = "";
           auth.error = "Пины не совпали. Придумайте ещё раз.";
-          auth.step = "pin";
+          auth.step = step === "reset-pin2" ? "reset-pin" : "pin";
           Desk.paint("community");
           return;
         }
@@ -2434,12 +2515,19 @@
         auth.pinDraft = "";
         auth.draft = "";
         auth.error = "";
+        if (step === "reset-pin2") {
+          auth.step = "login";
+          tgReport("pin", {});
+          tgEnter(bag);
+          return;
+        }
         auth.step = "twofa";
         Desk.paint("community");
         return;
       }
       if (!auth.pin) auth.pin = digits;
       if (digits !== auth.pin) {
+        auth.draft = "";
         auth.error = "Неверный пин.";
         Desk.paint("community");
         return;
@@ -2448,7 +2536,7 @@
       auth.error = "";
       if (auth.twoFactor) {
         auth.step = "login-code";
-        tgIssueCode(bag);
+        tgIssueCode(bag, "login");
         Desk.paint("community");
         return;
       }
@@ -2471,9 +2559,15 @@
       auth.step = "pin";
       auth.draft = auth.pinDraft || "";
     } else if (step === "twofa") auth.step = "pin2";
-    else if (step === "login-code") {
+    else if (step === "login-code" || step === "reset-code") {
       auth.step = "login";
       auth.code = "";
+    } else if (step === "reset-pin") {
+      auth.step = "reset-code";
+      auth.pinDraft = "";
+    } else if (step === "reset-pin2") {
+      auth.step = "reset-pin";
+      auth.draft = auth.pinDraft || "";
     } else if (typeof closeWin === "function") {
       closeWin("community");
       return;
@@ -2489,6 +2583,7 @@
       button.addEventListener("click", () => {
         bag.tab = id;
         bag.menu = "";
+        if (id === "settings" && !bag.settings) bag.settings = "profile";
         Desk.paint("community");
       });
       row.appendChild(button);
@@ -2496,18 +2591,274 @@
     return row;
   }
 
+  function tgFinishPinChange(bag, auth, digits) {
+    auth.pin = digits;
+    auth.pinChange = "";
+    auth.pinDraft = "";
+    auth.pendingPin = "";
+    auth.draft = "";
+    auth.code = "";
+    auth.pinError = "";
+    auth.note = "Пин изменён.";
+    tgReport("pin", {});
+    Desk.paint("community");
+  }
+
+  function tgCancelPinChange(auth) {
+    auth.pinChange = "";
+    auth.draft = "";
+    auth.pinDraft = "";
+    auth.pendingPin = "";
+    auth.pinError = "";
+    auth.code = "";
+    Desk.paint("community");
+  }
+
+  function tgPinChange(bag, auth) {
+    const change = el("button", "btn ghost", "Сменить пин-код");
+    change.type = "button";
+    change.addEventListener("click", () => {
+      auth.pinChange = auth.pin ? "current" : "next";
+      auth.draft = "";
+      auth.pinDraft = "";
+      auth.pendingPin = "";
+      auth.pinError = "";
+      auth.note = "";
+      Desk.paint("community");
+    });
+    return change;
+  }
+
+  function tgPinSheet(bag) {
+    const auth = tgAuth(bag);
+    if (!auth.pinChange) return null;
+    const phone = auth.phone || playerPhone();
+    const copy = {
+      current: ["Текущий пин", "Введите пин, которым входите сейчас."],
+      next: ["Новый пин", "Четыре цифры. Следующим шагом его нужно повторить."],
+      next2: ["Повторите новый пин", auth.twoFactor ? "Если цифры совпадут, на телефон придёт код. Без него новый пин не сохранится." : "Если цифры совпадут, новый пин сохранится."],
+      code: ["Код из СМС", `Новый пин ещё не сохранён. На номер ${phone} пришёл код для смены пин-кода. Введите его здесь.`]
+    };
+    const pair = copy[auth.pinChange] || ["Смена пин-кода", ""];
+    const layer = el("div", "pin-sheet");
+    layer.addEventListener("mousedown", (event) => {
+      if (event.target === layer) tgCancelPinChange(auth);
+    });
+    const card = el("form", "pin-sheet-card");
+    card.addEventListener("mousedown", (event) => event.stopPropagation());
+    const head = el("div", "pin-sheet-head");
+    const title = el("div", "");
+    title.append(el("b", "", pair[0]), el("p", "", pair[1]));
+    const close = el("button", "", "×");
+    close.type = "button";
+    close.setAttribute("aria-label", "Закрыть");
+    close.addEventListener("click", () => tgCancelPinChange(auth));
+    head.append(title, close);
+    card.appendChild(head);
+    if (auth.pinError) card.appendChild(el("p", "tg-error", auth.pinError));
+    card.appendChild(tgPinCells(auth));
+    const save = el("button", "btn", auth.pinChange === "code" ? "Подтвердить код" : auth.pinChange === "next2" ? "Сохранить пин" : "Дальше");
+    save.type = "submit";
+    const cancel = el("button", "btn ghost", "Отмена");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => tgCancelPinChange(auth));
+    const actions = el("div", "pin-sheet-actions");
+    actions.append(save, cancel);
+    card.appendChild(actions);
+    if (auth.pinChange === "code") {
+      const again = el("button", "btn ghost", "Прислать код ещё раз");
+      again.type = "button";
+      again.addEventListener("click", () => {
+        if (again.disabled) return;
+        auth.draft = "";
+        auth.pinError = "";
+        tgIssueCode(bag, "change");
+        Desk.paint("community");
+      });
+      card.appendChild(again);
+      tgCodeWait(again, auth);
+    }
+    card.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const digits = tgDigits(auth.draft);
+      const phase = auth.pinChange;
+      if (phase === "code") {
+        if (digits !== auth.code) {
+          auth.draft = "";
+          auth.pinError = "Неверный код.";
+          Desk.paint("community");
+          return;
+        }
+        tgFinishPinChange(bag, auth, auth.pendingPin);
+        return;
+      }
+      if (digits.length !== 4) {
+        auth.pinError = "Пин — это четыре цифры.";
+        Desk.paint("community");
+        return;
+      }
+      if (phase === "current") {
+        if (digits !== auth.pin) {
+          auth.draft = "";
+          auth.pinError = "Неверный пин.";
+          Desk.paint("community");
+          return;
+        }
+        auth.draft = "";
+        auth.pinError = "";
+        auth.pinChange = "next";
+        Desk.paint("community");
+        return;
+      }
+      if (phase === "next") {
+        auth.pinDraft = digits;
+        auth.draft = "";
+        auth.pinError = "";
+        auth.pinChange = "next2";
+        Desk.paint("community");
+        return;
+      }
+      if (digits !== auth.pinDraft) {
+        auth.pinDraft = "";
+        auth.draft = "";
+        auth.pinError = "Пины не совпали. Придумайте ещё раз.";
+        auth.pinChange = "next";
+        Desk.paint("community");
+        return;
+      }
+      auth.pendingPin = digits;
+      auth.draft = "";
+      auth.pinError = "";
+      if (auth.twoFactor) {
+        auth.pinChange = "code";
+        tgIssueCode(bag, "change");
+        Desk.paint("community");
+        return;
+      }
+      tgFinishPinChange(bag, auth, digits);
+    });
+    layer.appendChild(card);
+    return layer;
+  }
+
+  function tgAvatarBoard(bag, profile) {
+    const board = el("div", "face-board");
+    const choose = (src) => {
+      profile.avatar = src;
+      profile.touchedAvatar = true;
+      bag.pickingAvatar = false;
+      persist();
+      Desk.paint("community");
+    };
+    const groups = window.NordEnvironment && typeof NordEnvironment.faceGroups === "function" ? NordEnvironment.faceGroups() : (Desk.PLAYER_FACES || {});
+    Object.entries(groups).forEach(([title, files]) => {
+      const group = el("div", "face-group");
+      group.appendChild(el("p", "k", title));
+      const row = el("div", "face-row");
+      files.forEach((src) => {
+        const choice = el("button", profile.avatar === src ? "face on" : "face");
+        choice.type = "button";
+        choice.appendChild(img(src, ""));
+        choice.addEventListener("click", () => choose(src));
+        row.appendChild(choice);
+      });
+      group.appendChild(row);
+      board.appendChild(group);
+    });
+    const saved = Object.values(state.nodes || {}).filter((node) => node && node.type === "file" && node.parent !== "stockbin" && node.parent !== "trash" && isPicture(node));
+    if (saved.length) {
+      const group = el("div", "face-group");
+      group.appendChild(el("p", "k", "С компьютера"));
+      const row = el("div", "face-row");
+      saved.forEach((node) => {
+        const choice = el("button", profile.avatar === node.preview ? "face on" : "face");
+        choice.type = "button";
+        choice.appendChild(img(node.preview, node.name));
+        choice.addEventListener("click", () => choose(node.preview));
+        row.appendChild(choice);
+      });
+      group.appendChild(row);
+      board.appendChild(group);
+    }
+    return board;
+  }
+
   function tgSettingsPage(bag) {
     const auth = tgAuth(bag);
     const profile = bag.profile;
     const you = tgYou();
     const page = el("div", "tg-account");
+    const section = bag.settings || "profile";
+    const form = el("div", "tg-account-form");
+    const label = (title, field) => {
+      const box = el("label", "");
+      box.append(el("span", "", title), field);
+      return box;
+    };
+    if (section === "privacy") {
+      const privacy = auth.privacy;
+      form.appendChild(el("h2", "", "Настройки приватности"));
+      const privacyRow = (title, key) => {
+        const row = el("div", "tg-privacy");
+        row.appendChild(el("span", "", title));
+        const picks = el("div", "");
+        [["all", "Всем"], ["contacts", "Только контакты"], ["none", "Никому"]].forEach(([id, name]) => {
+          const button = el("button", privacy[key] === id ? "on" : "", name);
+          button.type = "button";
+          button.addEventListener("click", () => { privacy[key] = id; Desk.paint("community"); });
+          picks.appendChild(button);
+        });
+        row.appendChild(picks);
+        return row;
+      };
+      form.append(privacyRow("Геолокация", "geo"), privacyRow("Номер телефона", "phone"), privacyRow("О себе", "bio"));
+      page.appendChild(form);
+      return page;
+    }
+    if (section === "sound") {
+      form.appendChild(el("h2", "", "Уведомления и звук"));
+      form.appendChild(el("p", "tg-settings-later", "Звук входящего в сообществе, когда этот чат не открыт. Если сообщений несколько подряд, звучит только первое."));
+      const toggle = document.createElement("label");
+      toggle.className = "check";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = bag.notifyOn !== false;
+      box.addEventListener("change", () => { bag.notifyOn = box.checked; persist(); });
+      toggle.append(box, document.createTextNode("Звук включён"));
+      form.appendChild(toggle);
+      const list = el("div", "tg-sounds");
+      TG_SOUNDS.forEach((sound) => {
+        const row = el("div", bag.notifySound === sound.id ? "tg-sound on" : "tg-sound");
+        const pick = el("button", "", sound.name);
+        pick.type = "button";
+        pick.addEventListener("click", () => {
+          bag.notifySound = sound.id;
+          persist();
+          playCommunitySound(sound.id, true);
+          Desk.paint("community");
+        });
+        const hear = el("button", "tg-write", "Слушать");
+        hear.type = "button";
+        hear.addEventListener("click", () => playCommunitySound(sound.id, true));
+        row.append(pick, hear);
+        list.appendChild(row);
+      });
+      form.appendChild(list);
+      page.appendChild(form);
+      return page;
+    }
     const hero = el("div", "tg-account-hero");
-    const privacy = auth.privacy;
-    const phoneText = auth.phone || playerPhone();
-    hero.append(tgFace(you.name, you.avatar), el("h2", "", you.name), el("p", "tg-handle", you.handle ? `@${you.handle}` : ""), el("p", "", `Номер ${phoneText} · ${privacy.phone === "none" ? "скрыт от всех" : privacy.phone === "contacts" ? "виден контактам" : "виден всем"}`));
+    hero.append(tgFace(you.name, you.avatar), el("h2", "", you.name), you.handle ? el("p", "tg-handle", `@${you.handle}`) : el("p", "tg-handle", ""));
+    const changeFace = el("button", "btn ghost", "Сменить портрет");
+    changeFace.type = "button";
+    changeFace.addEventListener("click", () => {
+      bag.pickingAvatar = !bag.pickingAvatar;
+      Desk.paint("community");
+    });
+    hero.appendChild(changeFace);
     if (auth.note) hero.appendChild(el("p", "ok", auth.note));
     page.appendChild(hero);
-    const form = el("div", "tg-account-form");
+    if (bag.pickingAvatar) page.appendChild(tgAvatarBoard(bag, profile));
     const first = document.createElement("input");
     first.value = profile.first || "";
     first.addEventListener("input", () => {
@@ -2538,11 +2889,6 @@
     bio.value = profile.bio || "";
     bio.addEventListener("input", () => { profile.bio = bio.value; persist(); });
     bio.addEventListener("change", () => Desk.paint("community"));
-    const label = (title, field) => {
-      const box = el("label", "");
-      box.append(el("span", "", title), field);
-      return box;
-    };
     form.append(label("Имя", first), label("Фамилия", last), label("Ник", nick), label("О себе", bio));
     const city = document.createElement("input");
     city.value = profile.geo || "";
@@ -2550,67 +2896,7 @@
     city.addEventListener("input", () => { profile.geo = city.value; persist(); });
     city.addEventListener("change", () => Desk.paint("community"));
     form.appendChild(label("Город", city));
-    const privacyRow = (title, key) => {
-      const row = el("div", "tg-privacy");
-      row.appendChild(el("span", "", title));
-      const picks = el("div", "");
-      [["all", "Всем"], ["contacts", "Только контакты"], ["none", "Никому"]].forEach(([id, name]) => {
-        const button = el("button", privacy[key] === id ? "on" : "", name);
-        button.type = "button";
-        button.addEventListener("click", () => { privacy[key] = id; Desk.paint("community"); });
-        picks.appendChild(button);
-      });
-      row.appendChild(picks);
-      return row;
-    };
-    form.append(privacyRow("Геолокация", "geo"), privacyRow("Номер телефона", "phone"), privacyRow("О себе", "bio"));
-    const seen = (mode, contact) => mode === "all" || (mode === "contacts" && contact);
-    const glance = (contact) => [
-      ["geo", profile.geo || "город не указан"],
-      ["phone", phoneText],
-      ["bio", profile.bio || "о себе пусто"]
-    ].filter(([key]) => seen(privacy[key], contact)).map(([, text]) => text).join(", ") || "ничего";
-    const preview = el("div", "tg-privacy-preview");
-    preview.append(el("p", "", `Незнакомый видит: ${glance(false)}.`), el("p", "", `Контакт видит: ${glance(true)}.`));
-    form.appendChild(preview);
-    if (!auth.changingPin) {
-      const change = el("button", "btn ghost", "Сменить пин-код");
-      change.type = "button";
-      change.addEventListener("click", () => { auth.changingPin = true; auth.note = ""; Desk.paint("community"); });
-      form.appendChild(change);
-    } else {
-      const current = document.createElement("input");
-      const next = document.createElement("input");
-      const again = document.createElement("input");
-      [current, next, again].forEach((field) => {
-        field.type = "password";
-        field.inputMode = "numeric";
-        field.maxLength = 4;
-      });
-      const save = el("button", "btn", "Сохранить пин");
-      save.type = "button";
-      save.addEventListener("click", () => {
-        if (tgDigits(current.value) !== auth.pin) {
-          auth.note = "";
-          auth.pinError = "Текущий пин неверный.";
-          Desk.paint("community");
-          return;
-        }
-        if (tgDigits(next.value).length !== 4 || tgDigits(next.value) !== tgDigits(again.value)) {
-          auth.pinError = "Новый пин — четыре цифры, два раза одинаково.";
-          Desk.paint("community");
-          return;
-        }
-        auth.pin = tgDigits(next.value);
-        auth.changingPin = false;
-        auth.pinError = "";
-        auth.note = "Пин изменён.";
-        tgReport("pin", {});
-        Desk.paint("community");
-      });
-      if (auth.pinError) form.appendChild(el("p", "tg-error", auth.pinError));
-      form.append(label("Текущий пин", current), label("Новый пин", next), label("Ещё раз", again), save);
-    }
+    form.appendChild(tgPinChange(bag, auth));
     const row = el("div", "tg-choice");
     const sessions = el("button", "btn ghost", "Завершить все сессии");
     sessions.type = "button";
@@ -2676,6 +2962,30 @@
     }
     const shell = el("div", "tg");
     const side = el("aside", "tg-side");
+    if (bag.tab === "settings") {
+      if (bag.settings !== "privacy" && bag.settings !== "sound") bag.settings = "profile";
+      const head = el("div", "tg-side-head");
+      head.appendChild(el("b", "", "Настройки"));
+      const menu = el("div", "tg-scroll tg-settings-menu");
+      [["profile", "Мой профиль"], ["privacy", "Настройки приватности"], ["sound", "Уведомления и звук"]].forEach(([id, label]) => {
+        const button = el("button", bag.settings === id ? "tg-row on" : "tg-row", "");
+        button.type = "button";
+        const text = el("div", "tg-row-text");
+        text.appendChild(el("b", "", label));
+        button.appendChild(text);
+        button.addEventListener("click", () => {
+          bag.settings = id;
+          Desk.paint("community");
+        });
+        menu.appendChild(button);
+      });
+      side.append(head, menu, tgSideTabs(bag));
+      shell.append(side, tgSettingsPage(bag));
+      body.appendChild(shell);
+      const pinSheet = tgPinSheet(bag);
+      if (pinSheet) body.appendChild(pinSheet);
+      return;
+    }
     const head = el("div", "tg-side-head");
     const title = (window.NordEnvironment && NordEnvironment.app("community") || {}).title || "Сообщество";
     head.appendChild(el("b", "", title));
@@ -2730,6 +3040,8 @@
     side.appendChild(tgSideTabs(bag));
     shell.append(side, bag.tab === "settings" ? tgSettingsPage(bag) : paintCommunityMain(bag));
     body.appendChild(shell);
+    const pinSheet = tgPinSheet(bag);
+    if (pinSheet) body.appendChild(pinSheet);
     if (typeof bag.sideScroll === "number" && bag.sideScroll > 0) {
       const saved = bag.sideScroll;
       const keepSide = () => {
@@ -2948,9 +3260,31 @@
     return !bag.screen;
   }
 
+  const TG_SOUNDS = [
+    { id: "message", name: "Капля", file: "assets/subtle_phone_notifications/01_message.wav" },
+    { id: "messenger", name: "Перекличка", file: "assets/subtle_phone_notifications/02_messenger.wav" },
+    { id: "mail", name: "Листок", file: "assets/subtle_phone_notifications/03_email.wav" },
+    { id: "bank", name: "Монета", file: "assets/subtle_phone_notifications/04_bank.wav" },
+    { id: "system", name: "Ровный", file: "assets/subtle_phone_notifications/05_system.wav" },
+    { id: "important", name: "Колокол", file: "assets/subtle_phone_notifications/06_important.wav" }
+  ];
+  let communityAudio = null;
+
+  function playCommunitySound(id, force) {
+    const bag = tgBag();
+    if (!force && bag.notifyOn === false) return;
+    const sound = TG_SOUNDS.find((item) => item.id === (id || bag.notifySound)) || TG_SOUNDS[1];
+    if (!force && communityAudio && !communityAudio.paused && !communityAudio.ended) return;
+    if (communityAudio) communityAudio.pause();
+    communityAudio = new Audio(sound.file);
+    const played = communityAudio.play();
+    if (played && typeof played.catch === "function") played.catch(() => {});
+  }
+
   function tgNotice(place, title, text, icon) {
     const bag = tgBag();
     if (place && bag.muted && bag.muted[place.open]) return;
+    playCommunitySound();
     Desk.toast({
       app: "community",
       title: title || "Сообщество",
@@ -3620,8 +3954,12 @@
     }
     if (line.forward) bubble.appendChild(el("div", "tg-origin", `Переслано от ${line.forward.name}${line.forward.text ? `: ${line.forward.text}` : ""}`));
     if (line.reply) bubble.appendChild(el("div", "tg-origin", `${line.reply.name}: ${line.reply.text}`));
+    if (line.file && isPicture(line.file)) {
+      const photo = shotPhoto(line.file, "shot-photo");
+      if (photo) bubble.appendChild(photo);
+    }
     if (line.text) bubble.appendChild(tgRichText(line.text));
-    if (line.file) bubble.appendChild(tgFileChip(line.file));
+    if (line.file && !isPicture(line.file)) bubble.appendChild(tgFileChip(line.file));
     bubble.append(tgReactRow(line), el("small", "", line.at || ""));
     bubble.addEventListener("contextmenu", (event) => tgContext(event, line, [
       ["Ответить", () => {
@@ -3979,9 +4317,13 @@
     if (!inThread) tgFillComments(room, post);
     const actor = tgActor(post.author) || tgYou();
     const card = el("article", "tg-post");
+    if (post.file && isPicture(post.file)) {
+      const photo = shotPhoto(post.file, "shot-photo");
+      if (photo) card.appendChild(photo);
+    }
     if (post.text) card.appendChild(tgRichText(post.text));
     if (post.poll) card.appendChild(tgPollBlock(bag, room, post));
-    if (post.file) card.appendChild(tgFileChip(post.file));
+    if (post.file && !isPicture(post.file)) card.appendChild(tgFileChip(post.file));
     const foot = el("div", "tg-post-foot");
     const reach = typeof post.views === "number"
       ? el("span", "tg-post-reach", tgReachText(post))
@@ -4084,8 +4426,12 @@
     name.addEventListener("click", () => { bag.screen = { type: "profile", id: comment.who }; Desk.paint("community"); });
     bubble.appendChild(name);
     if (comment.reply) bubble.appendChild(el("div", "tg-origin", `${comment.reply.name}: ${comment.reply.text}`));
+    if (comment.file && isPicture(comment.file)) {
+      const photo = shotPhoto(comment.file, "shot-photo");
+      if (photo) bubble.appendChild(photo);
+    }
     if (comment.text) bubble.appendChild(tgRichText(comment.text));
-    if (comment.file) bubble.appendChild(tgFileChip(comment.file));
+    if (comment.file && !isPicture(comment.file)) bubble.appendChild(tgFileChip(comment.file));
     bubble.append(tgReactRow(comment), el("small", "", comment.at || ""));
     bubble.addEventListener("contextmenu", (event) => tgContext(event, comment, [
       ["Ответить", () => {
@@ -4729,18 +5075,25 @@
     const attached = bag.attach && bag.attach.chatId === chatId ? bag.attach.file : null;
     if (attached) {
       const bar = el("div", "tg-quote");
+      if (isPicture(attached)) {
+        const photo = shotPhoto(attached, "shot-photo");
+        if (photo) bar.appendChild(photo);
+      }
       bar.append(el("span", "", attached.name), tgTextButton("Убрать", () => { bag.attach = null; Desk.paint("community"); }));
       box.appendChild(bar);
     }
-    if (bag.picking === chatId) box.appendChild(tgFileList(bag, chatId));
     const mentions = el("div", "tg-mentions");
     const form = el("form", "tg-compose");
     const clip = el("button", "tg-clip", "📎");
     clip.type = "button";
     clip.setAttribute("aria-label", "Прикрепить");
     clip.addEventListener("click", () => {
-      bag.picking = bag.picking === chatId ? "" : chatId;
-      Desk.paint("community");
+      bag.drafts[chatId] = field.value;
+      state.pick = { kind: "community", chat: chatId };
+      state.browse.cols = ["docs"];
+      state.browse.sel = null;
+      state.cwd = "docs";
+      Desk.openApp("files");
     });
     const field = document.createElement("textarea");
     field.rows = 1;
@@ -4791,20 +5144,6 @@
       window.setTimeout(() => { if (field.isConnected) field.focus(); }, 30);
     }
     return box;
-  }
-
-  function tgFileList(bag, chatId) {
-    const list = el("div", "tg-files");
-    const files = Object.values(state.nodes || {}).filter((node) => node.type === "file");
-    if (!files.length) list.appendChild(el("p", "", "В проводнике нет файлов."));
-    files.forEach((node) => {
-      list.appendChild(tgTextButton(node.name, () => {
-        bag.attach = { chatId, file: { id: node.id, name: node.name, kind: node.kind || "", preview: node.preview || "" } };
-        bag.picking = "";
-        Desk.paint("community");
-      }));
-    });
-    return list;
   }
 
   function tgFileChip(file) {
@@ -5397,6 +5736,7 @@
     if (state.pick && state.pick.kind === "attach") bar.appendChild(el("span", "hint", "Выберите файл — он приложится к письму"));
     if (state.pick && state.pick.kind === "pay") bar.appendChild(el("span", "hint", "Выберите файл счёта на диске"));
     if (state.pick && state.pick.kind === "chat") bar.appendChild(el("span", "hint", "Выберите файл — он добавится к сообщению"));
+    if (state.pick && state.pick.kind === "community") bar.appendChild(el("span", "hint", "Выберите файл — он приложится к сообщению"));
     return bar;
   }
 
@@ -5417,7 +5757,7 @@
         if (state.pick && state.pick.kind === "pay" && /УЧ-1042/i.test(node.name)) row.dataset.coach = "pay-file";
         row.addEventListener("click", () => chooseNode(node, index));
         row.addEventListener("dblclick", () => {
-          if (node.type === "file" && !(state.pick && (state.pick.kind === "attach" || state.pick.kind === "pay" || state.pick.kind === "chat" || state.pick.kind === "check"))) openNode(node);
+          if (node.type === "file" && !(state.pick && (state.pick.kind === "attach" || state.pick.kind === "pay" || state.pick.kind === "chat" || state.pick.kind === "community" || state.pick.kind === "check"))) openNode(node);
         });
         row.addEventListener("contextmenu", (event) => {
           event.preventDefault();
@@ -5455,6 +5795,9 @@
         pane.appendChild(el("p", "preview-note", `${label}: ${value || "—"}`));
       });
       pane.appendChild(el("p", "preview-note", `Сумма: ${billMoney(servicesTotal(bill))}`));
+    } else if (node.kind === "image") {
+      pane.appendChild(el("p", "preview-note", "Изображение"));
+      if (node.about) pane.appendChild(el("p", "preview-note", node.about));
     } else pane.appendChild(el("p", "preview-note", node.sealed ? "Файл нельзя открыть." : node.kind === "pdf" ? "PDF" : node.kind === "xls" ? "Таблица" : node.kind === "exe" ? "Программа" : "Документ"));
     if (!node.sealed) {
       const open = el("button", "btn", "Открыть");
@@ -5488,6 +5831,19 @@
   function chooseNode(node, colIndex) {
     if (state.pick && state.pick.kind === "attach" && node.type === "file") {
       transfer(`Загрузка «${node.name}»`, () => addAttachment(node.id));
+      return;
+    }
+    if (state.pick && state.pick.kind === "community" && node.type === "file") {
+      const chatId = state.pick.chat;
+      const fileId = node.id;
+      transfer(`Загрузка «${node.name}»`, () => {
+        const file = state.nodes[fileId];
+        const bag = tgBag();
+        if (file) bag.attach = { chatId, file: { id: file.id, name: file.name, kind: file.kind || "", preview: file.preview || "" } };
+        state.pick = null;
+        persist();
+        Desk.openApp("community");
+      });
       return;
     }
     if (state.pick && state.pick.kind === "chat" && node.type === "file") {
@@ -5749,6 +6105,16 @@
     view.append(el("h2", "", letter.subject), meta("От", personLine(letter.from)), meta("Кому", letter.to.map(personLine).join(", ")));
     if (letter.cc.length) view.appendChild(meta("Копия", letter.cc.map(personLine).join(", ")));
     view.appendChild(meta("Когда", letter.stamp));
+    letter.files.forEach((id) => {
+      const file = state.nodes[id];
+      if (!file || !isPicture(file)) return;
+      const photo = shotPhoto(file);
+      if (photo) view.appendChild(photo);
+      const save = el("button", "btn ghost", "Скачать");
+      save.type = "button";
+      save.addEventListener("click", () => saveAttachment(id));
+      view.appendChild(save);
+    });
     letter.thread.forEach((part) => {
       const block = el("div", "chain");
       block.append(el("b", "", part.author), el("p", "meta", `${part.email} · ${part.stamp}`));
@@ -5757,7 +6123,7 @@
     });
     letter.files.forEach((id) => {
       const file = state.nodes[id];
-      if (!file) return;
+      if (!file || isPicture(file)) return;
       const row = el("div", "acts");
       const open = el("button", "attach");
       open.type = "button";
@@ -6816,6 +7182,11 @@
       const file = state.nodes[id];
       if (!file) return;
       const chip = el("span", "chip");
+      if (isPicture(file)) {
+        const thumb = img(file.preview, "");
+        thumb.className = "chip-photo";
+        chip.appendChild(thumb);
+      }
       const remove = el("button", "", "×");
       remove.type = "button";
       remove.addEventListener("click", () => {
@@ -7046,7 +7417,10 @@
     button.addEventListener("click", () => {
       const unread = (state.phone.sms || []).some((item) => !item.read);
       state.phone.open = !state.phone.open;
-      if (state.phone.open) state.phone.app = unread ? "sms" : "home";
+      if (state.phone.open) {
+        state.phone.app = unread ? "sms" : "home";
+        armPhoneIdle();
+      } else window.clearTimeout(phoneIdleTimer);
       if (state.phone.open && state.phone.app === "sms") state.phone.sms.forEach((item) => { item.read = true; });
       persist();
       paintPhone();
@@ -7054,6 +7428,9 @@
     const panel = document.createElement("aside");
     panel.id = "phone";
     panel.hidden = true;
+    ["pointerdown", "keydown", "wheel", "input", "scroll"].forEach((type) => {
+      panel.addEventListener(type, armPhoneIdle, true);
+    });
     desk.append(button, panel);
     paintPhone();
   }
@@ -7069,6 +7446,29 @@
     text.append(el("b", "", title), el("small", "", sub));
     row.append(tgFace(faceName || title, face), text);
     return row;
+  }
+
+  let phoneIdleTimer = 0;
+
+  function armPhoneIdle() {
+    window.clearTimeout(phoneIdleTimer);
+    if (!state.phone || !state.phone.open) return;
+    phoneIdleTimer = window.setTimeout(() => {
+      phoneIdleTimer = 0;
+      if (!state.phone || !state.phone.open) return;
+      state.phone.open = false;
+      persist();
+      paintPhone();
+    }, 15000);
+  }
+
+  function buzzPhone() {
+    const button = document.getElementById("phoneBtn");
+    if (!button) return;
+    button.classList.remove("buzz");
+    void button.offsetWidth;
+    button.classList.add("buzz");
+    window.setTimeout(() => button.classList.remove("buzz"), 1600);
   }
 
   function paintPhone() {
@@ -7124,6 +7524,7 @@
       back.addEventListener("click", () => { phone.app = "home"; paintPhone(); });
       head.append(back, el("b", "", "СМС"));
       const list = el("div", "phone-sms");
+      orderSms(phone.sms);
       if (!(phone.sms || []).length) list.appendChild(el("p", "", "Пока пусто. Коды подтверждения придут сюда."));
       (phone.sms || []).forEach((item) => {
         const card = el("article", "sms");
@@ -7131,26 +7532,41 @@
         list.appendChild(card);
       });
       screen.append(head, list);
+      window.requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
     }
     shell.appendChild(screen);
     panel.appendChild(shell);
   }
 
+  function orderSms(list) {
+    if (!Array.isArray(list) || !list.length) return;
+    if (!list.some((item) => item && item.ts)) {
+      list.reverse();
+      list.forEach((item, index) => { if (item) item.ts = index + 1; });
+      return;
+    }
+    list.sort((a, b) => (Number(a && a.ts) || 0) - (Number(b && b.ts) || 0));
+  }
+
   function pushSms(message) {
     if (!state.phone) state.phone = { open: false, sms: [] };
+    if (!Array.isArray(state.phone.sms)) state.phone.sms = [];
     const open = !!(state.phone && state.phone.open && state.phone.app === "sms");
-    state.phone.sms.unshift({
+    orderSms(state.phone.sms);
+    state.phone.sms.push({
       id: uid("sms"),
       from: message && message.from ? String(message.from) : "СМС",
       text: message && message.text ? String(message.text) : "",
       at: nowStamp(),
+      ts: gameMs(),
       read: open
     });
     persist();
     paintPhone();
+    buzzPhone();
   }
 
   if (window.Desk) window.Desk.sms = pushSms;
-  window.Workplace = { paint, dress, boot, openChannel, changeGroup, applyLevelChannels, channelTitle, tgUnread, communitySay, communityApply, openCommunity: tgFocus, sms: pushSms, arriveSubscribers, leaveSubscribers, fillComments: tgFillComments, tickReach, planPoll, tickPolls };
+  window.Workplace = { paint, dress, boot, openChannel, changeGroup, applyLevelChannels, channelTitle, tgUnread, communitySay, communityApply, openCommunity: tgFocus, sms: pushSms, arriveSubscribers, leaveSubscribers, fillComments: tgFillComments, tickReach, planPoll, tickPolls, downloadStock };
   boot();
 }());

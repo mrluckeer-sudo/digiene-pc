@@ -21,14 +21,15 @@ button, input, textarea { font: inherit; color: inherit; }
   height: 100%;
   position: relative;
   overflow: hidden;
-  background: #132033 url("../assets/wallpaper.png") center / cover no-repeat;
+  background: #d7c4ae url("../assets/desktop_wallpapers_6pack/wall_office_morning.jpg") center / cover no-repeat;
   user-select: none;
 }
-#desk.wall-office { background: #132033 url("../assets/wallpaper.png") center / cover no-repeat; }
-#desk.wall-night { background: #0e1726; }
-#desk.wall-morning { background: #d5e3ee; }
-#desk.wall-warm { background: #eadcc8; }
-#desk.wall-ink { background: #1b2a4a; }
+#desk.wall-office-morning { background: #d7c4ae url("../assets/desktop_wallpapers_6pack/wall_office_morning.jpg") center / cover no-repeat; }
+#desk.wall-office-evening { background: #1c2433 url("../assets/desktop_wallpapers_6pack/wall_office_evening.jpg") center / cover no-repeat; }
+#desk.wall-home { background: #e6d3c0 url("../assets/desktop_wallpapers_6pack/wall_home.jpg") center / cover no-repeat; }
+#desk.wall-pale { background: #f3e6d8 url("../assets/desktop_wallpapers_6pack/wall_light.jpg") center / cover no-repeat; }
+#desk.wall-warm { background: #e7c9a4 url("../assets/desktop_wallpapers_6pack/wall_warm.jpg") center / cover no-repeat; }
+#desk.wall-dark { background: #1a1c24 url("../assets/desktop_wallpapers_6pack/wall_dark.jpg") center / cover no-repeat; }
 #desk.wall-light .dicon { color: #1b2a4a; }
 #desk.wall-light .dicon .label { text-shadow: none; }
 #scalePops { position: absolute; z-index: 30; right: 22px; bottom: calc(176px + min(520px, 100vh - 210px)); display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
@@ -37,13 +38,14 @@ button, input, textarea { font: inherit; color: inherit; }
 .scale-pop.down { background: #8a3030; }
 button.brand { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0; }
 .wall-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
-.wall-pick { width: 108px; height: 72px; border: 0; border-radius: 12px; padding: 8px; color: white; font-weight: 700; text-align: left; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
+.wall-pick { width: 108px; height: 72px; border: 0; border-radius: 12px; padding: 8px; color: white; font-weight: 700; text-align: left; cursor: pointer; background-position: center; background-size: cover; text-shadow: 0 1px 2px rgba(0, 0, 0, .65); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
 .wall-pick.on { box-shadow: inset 0 0 0 3px #1b2a4a; }
-.wall-pick.wall-office { background: #132033 url("../assets/wallpaper.png") center / cover no-repeat; }
-.wall-pick.wall-night { background: #0e1726; }
-.wall-pick.wall-morning { background: #d5e3ee; color: #1b2a4a; }
-.wall-pick.wall-warm { background: #eadcc8; color: #1b2a4a; }
-.wall-pick.wall-ink { background: #1b2a4a; }
+.wall-pick.wall-office-morning { background-image: url("../assets/desktop_wallpapers_6pack/wall_office_morning.jpg"); }
+.wall-pick.wall-office-evening { background-image: url("../assets/desktop_wallpapers_6pack/wall_office_evening.jpg"); }
+.wall-pick.wall-home { background-image: url("../assets/desktop_wallpapers_6pack/wall_home.jpg"); }
+.wall-pick.wall-pale { background-image: url("../assets/desktop_wallpapers_6pack/wall_light.jpg"); }
+.wall-pick.wall-warm { background-image: url("../assets/desktop_wallpapers_6pack/wall_warm.jpg"); }
+.wall-pick.wall-dark { background-image: url("../assets/desktop_wallpapers_6pack/wall_dark.jpg"); }
 
 #icons {
   position: absolute;
@@ -218,6 +220,20 @@ button.brand { border: 0; background: transparent; color: inherit; cursor: point
 }
 
 .sheet, .page { padding: 22px 26px 28px; user-select: text; }
+.stock-page { display: grid; gap: 18px; align-content: start; }
+.stock-cat h3 { margin: 0 0 8px; font-size: 16px; }
+.stock-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.stock-thumb { display: grid; gap: 6px; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.stock-thumb img { width: 100%; height: 96px; object-fit: cover; border-radius: 12px; background: #e4dfd4; }
+.stock-thumb span { font-size: 13px; font-weight: 700; }
+.stock-view { position: relative; width: 100%; border-radius: 16px; overflow: hidden; }
+.stock-view img { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; object-position: center; background: #101820; }
+.stock-bar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 14px; background: rgba(255, 255, 255, .94); color: #1b2a4a; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); }
+.stock-bar b { min-width: 0; }
+.stock-close { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border: 0; border-radius: 10px; background: rgba(16, 24, 40, .55); color: white; font-size: 22px; cursor: pointer; }
+.shot-photo { display: block; width: min(100%, 420px); margin: 0 0 8px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.shot-photo img { display: block; width: 100%; max-height: 320px; object-fit: cover; border-radius: 12px; }
+.chip-photo { width: 36px; height: 28px; object-fit: cover; border-radius: 4px; vertical-align: middle; margin-right: 6px; }
 .sheet h2, .page h2 { margin: 12px 0 8px; font-size: 22px; }
 .sheet p, .page p { margin: 0 0 10px; line-height: 1.45; }
 .narrow { max-width: 460px; }
@@ -475,9 +491,21 @@ button.brand { border: 0; background: transparent; color: inherit; cursor: point
   font-weight: 700;
   line-height: 18px;
 }
-#phoneBtn.hot { animation: phone-hot 1.4s ease-in-out infinite; }
+#phoneBtn.hot { animation: phone-hot 0.48s linear infinite; }
+#phoneBtn.buzz { animation: phone-buzz 0.28s linear 5; }
 @keyframes phone-hot {
-  50% { transform: translateY(-3px); box-shadow: 0 16px 30px rgba(226, 75, 75, 0.35); }
+  0%, 100% { transform: translateX(0) rotate(0); }
+  20% { transform: translateX(-5px) rotate(-8deg); }
+  40% { transform: translateX(5px) rotate(8deg); }
+  60% { transform: translateX(-4px) rotate(-6deg); }
+  80% { transform: translateX(4px) rotate(6deg); }
+}
+@keyframes phone-buzz {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  20% { transform: translate(-10px, -3px) rotate(-16deg); }
+  40% { transform: translate(10px, 2px) rotate(16deg); }
+  60% { transform: translate(-8px, -2px) rotate(-12deg); }
+  80% { transform: translate(8px, 1px) rotate(12deg); }
 }
 #phone {
   position: absolute;
@@ -512,7 +540,7 @@ button.brand { border: 0; background: transparent; color: inherit; cursor: point
 .phone-app i b { position: absolute; top: -5px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #e24b4b; font-size: 11px; line-height: 18px; }
 .phone-mine { margin: 8px 16px 0; font-size: 22px; font-weight: 700; user-select: text; }
 .sms, .sms *, .tg-bubble, .tg-bubble *, .tg-handle, .phone-mine, .bubble, .bubble * { user-select: text; -webkit-user-select: text; }
-.phone-sms { overflow: auto; display: grid; align-content: start; gap: 8px; padding: 8px 12px 16px; }
+.phone-sms { overflow: auto; min-height: 0; display: grid; align-content: start; gap: 8px; padding: 8px 12px 16px; }
 .phone-sms > p { margin: 0; color: #6d7890; font-size: 14px; }
 .phone-book { overflow: auto; min-height: 0; }
 .phone-contact { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
@@ -700,20 +728,45 @@ button.brand { border: 0; background: transparent; color: inherit; cursor: point
 }
 .toast {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: flex-start;
   width: 100%;
-  padding: 12px;
-  border: 0;
+  padding: 8px 8px 8px 12px;
   border-radius: 16px;
   background: var(--paper);
   color: var(--ink);
   text-align: left;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.28);
-  cursor: pointer;
   pointer-events: auto;
   animation: rise 0.22s ease-out;
 }
+.toast-open {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.toast-x {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #5d6b7a;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+.toast-x:hover { background: #efeae1; color: var(--ink); }
 .toast img, .toast-mark img { width: 40px; height: 40px; border-radius: 12px; object-fit: cover; background: #e8eaed; flex: 0 0 auto; }
 .toast-mark { position: relative; width: 40px; height: 40px; flex: 0 0 auto; }
 .toast-mark .badge { position: absolute; right: -5px; bottom: -5px; width: 18px; height: 18px; border-radius: 6px; box-shadow: 0 0 0 2px var(--paper); background: white; }
@@ -1366,7 +1419,18 @@ button.brand { border: 0; background: transparent; color: inherit; cursor: point
 .tg-gate.pins h2, .tg-gate.pins .tg-error { text-align: center; }
 .tg-gate.pins .btn { width: 240px; }
 .pin-cells { display: flex; gap: 14px; }
-.tg-gate .pin-cell { width: 56px; height: 60px; padding: 0; text-align: center; font-size: 22px; }
+.tg-gate .pin-cell, .pin-sheet .pin-cell { width: 56px; height: 60px; padding: 0; text-align: center; font-size: 22px; }
+.win-body:has(.pin-sheet) { position: relative; }
+.pin-sheet { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; padding: 24px; background: rgba(12, 18, 32, .45); }
+.pin-sheet-card { width: min(380px, 100%); display: grid; gap: 16px; justify-items: center; padding: 18px 18px 20px; border-radius: 18px; background: white; color: #1b2a4a; box-shadow: 0 16px 40px rgba(16, 24, 40, .22); }
+.pin-sheet-head { width: 100%; display: flex; align-items: flex-start; gap: 12px; text-align: left; }
+.pin-sheet-head div { flex: 1; min-width: 0; }
+.pin-sheet-head b { display: block; font-size: 20px; }
+.pin-sheet-head p { margin: 6px 0 0; color: #3d4d6a; }
+.pin-sheet-head button { width: 32px; height: 32px; border: 0; border-radius: 50%; background: #f1f3f5; cursor: pointer; font-size: 20px; color: #1b2a4a; }
+.pin-sheet .tg-error { text-align: center; }
+.pin-sheet-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.pin-sheet-actions .btn, .pin-sheet .btn { margin: 0; }
 .tg-gate button:disabled { opacity: 0.55; cursor: default; }
 .tg-settings-page .ok, .tg-account .ok { color: #1b6f78; }
 .tg-gate input, .tg-settings-page input, .tg-settings-page textarea { width: 100%; padding: 12px 14px; border: 1px solid #d5dbe3; border-radius: 12px; font: inherit; }
@@ -1407,6 +1471,15 @@ button.brand { border: 0; background: transparent; color: inherit; cursor: point
 .tg-account-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: #1b2a4a; }
 .tg-account-form input, .tg-account-form textarea { width: 100%; border: 1px solid #d5dbe3; border-radius: 12px; padding: 12px 14px; font: inherit; background: white; }
 .tg-account-form .btn { width: 100%; margin: 0; }
+.tg-account-form h2 { margin: 0; font-size: 20px; }
+.tg-settings-later { margin: 0; color: #5d6b7a; }
+.tg-account-form .check { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.tg-account-form .check input { width: auto; }
+.tg-sounds { display: grid; gap: 6px; }
+.tg-sound { display: flex; align-items: center; gap: 8px; }
+.tg-sound > button:first-child { flex: 1; height: 40px; border: 0; border-radius: 12px; background: #f4f6f8; color: #1b2a4a; font: inherit; font-weight: 700; text-align: left; padding: 0 12px; cursor: pointer; }
+.tg-sound.on > button:first-child { background: #1b2a4a; color: white; }
+.tg-settings-menu .tg-row { min-height: 48px; }
 .tg-account-form .tg-choice { justify-content: space-between; }
 .tg-account-form .tg-choice .btn { width: auto; }
 .tg-privacy { display: grid; gap: 6px; }
